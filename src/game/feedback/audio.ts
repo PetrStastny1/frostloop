@@ -1,0 +1,143 @@
+/** Synthesised sound, so the prototype ships with no audio files. */
+export class Sound {
+  enabled = true
+  private ctx: AudioContext | null = null
+  private master: GainNode | null = null
+  private scrape: { gain: GainNode; filter: BiquadFilterNode } | null = null
+
+  /** Must be called from a user gesture. */
+  unlock(): void {
+    if (this.ctx) {
+      void this.ctx.resume()
+      return
+    }
+    this.ctx = new AudioContext()
+    this.master = this.ctx.createGain()
+    this.master.gain.value = 0.55
+    const comp = this.ctx.createDynamicsCompressor()
+    this.master.connect(comp).connect(this.ctx.destination)
+    this.startScrape()
+  }
+
+  private startScrape(): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master) return
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = 2400
+    filter.Q.value = 0.8
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start()
+    this.scrape = { gain, filter }
+  }
+
+  /** Continuous blade scrape: louder and brighter while carving. */
+  skate(active: boolean, turning: boolean): void {
+    if (!this.ctx || !this.scrape) return
+    const now = this.ctx.currentTime
+    const level = !this.enabled || !active ? 0 : turning ? 0.09 : 0.035
+    this.scrape.gain.gain.setTargetAtTime(level, now, 0.06)
+    this.scrape.filter.frequency.setTargetAtTime(turning ? 3600 : 2200, now, 0.08)
+  }
+
+  private tone(freq: number, at: number, length: number, volume: number, type: OscillatorType = 'sine'): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master || !this.enabled) return
+    const start = ctx.currentTime + at
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = type
+    osc.frequency.setValueAtTime(freq, start)
+    gain.gain.setValueAtTime(0, start)
+    gain.gain.linearRampToValueAtTime(volume, start + 0.005)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
+    osc.connect(gain).connect(this.master)
+    osc.start(start)
+    osc.stop(start + length + 0.02)
+  }
+
+  private noise(at: number, length: number, volume: number, freq: number, q = 1): void {
+    const ctx = this.ctx
+    if (!ctx || !this.master || !this.enabled) return
+    const start = ctx.currentTime + at
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.value = freq
+    filter.Q.value = q
+    const gain = ctx.createGain()
+    gain.gain.value = volume
+    source.connect(filter).connect(gain).connect(this.master)
+    source.start(start)
+  }
+
+  /** Rising chimes, one per collected item, on a pentatonic scale. */
+  collect(count: number, multiplier: number): void {
+    const scale = [0, 2, 4, 7, 9]
+    for (let i = 0; i < Math.min(count, 14); i++) {
+      const semis = scale[i % 5] + 12 * Math.floor(i / 5)
+      const freq = 880 * 2 ** (semis / 12)
+      this.tone(freq, 0.09 + i * 0.035, 0.32, 0.14, 'triangle')
+      this.tone(freq * 2, 0.09 + i * 0.035, 0.18, 0.04, 'sine')
+    }
+    // Loop close "whoomp" scaled by the multiplier.
+    this.tone(220, 0, 0.35, 0.18 + multiplier * 0.03, 'sine')
+    this.tone(330, 0, 0.28, 0.08, 'triangle')
+    if (multiplier >= 3) {
+      const chord = [523.25, 659.25, 783.99, 1046.5]
+      chord.forEach((f, i) => this.tone(f, 0.12 + Math.min(count, 14) * 0.035 + i * 0.03, 0.7, 0.07, 'triangle'))
+    }
+  }
+
+  emptyLoop(): void {
+    this.tone(392, 0, 0.18, 0.06, 'triangle')
+  }
+
+  shatter(): void {
+    this.noise(0, 0.35, 0.5, 5200, 0.7)
+    for (let i = 0; i < 6; i++) this.tone(2400 + Math.random() * 2600, i * 0.03, 0.12, 0.05, 'square')
+  }
+
+  collapse(): void {
+    this.noise(0, 0.6, 0.7, 380, 0.6)
+    this.tone(110, 0, 0.5, 0.25, 'sine')
+    this.tone(82, 0.08, 0.6, 0.2, 'sine')
+  }
+
+  fall(): void {
+    this.noise(0, 0.25, 0.6, 900, 0.5)
+    this.tone(160, 0, 0.3, 0.2, 'sine')
+  }
+
+  nearMiss(): void {
+    this.noise(0, 0.18, 0.25, 1800, 2)
+  }
+
+  tap(): void {
+    this.tone(1200, 0, 0.06, 0.05, 'sine')
+  }
+
+  buy(): void {
+    ;[659.25, 880, 1318.5].forEach((f, i) => this.tone(f, i * 0.06, 0.3, 0.1, 'triangle'))
+  }
+
+  end(): void {
+    ;[783.99, 659.25, 523.25].forEach((f, i) => this.tone(f, i * 0.09, 0.4, 0.09, 'triangle'))
+  }
+
+  tick(): void {
+    this.tone(1760, 0, 0.05, 0.05, 'square')
+  }
+}
