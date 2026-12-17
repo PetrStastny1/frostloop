@@ -16,6 +16,8 @@ export const STEP = 1 / 60
 const NEAR_MISS_MARGIN = 12
 const NEAR_MISS_COOLDOWN = 1.2
 const MAX_STEPS_PER_FRAME = 8
+const TWIN_CHANCE = 0.45
+const TWIN_GAP = 100
 
 export interface SteerInput {
   left: boolean
@@ -325,6 +327,15 @@ function spawnItems(state: RunState, events: RunEvent[]): void {
   const size = min + Math.floor(state.random() * (max - min + 1))
   const centre = findFreeSpot(state, 70, 150)
   const spawned = spawnCluster(state, centre, size, null)
+  // Twin clusters: one bigger loop around both pays a higher multiplier, if the trail is long enough.
+  if (state.random() < TWIN_CHANCE) {
+    const angle = state.random() * Math.PI * 2
+    const twin = { x: centre.x + Math.cos(angle) * TWIN_GAP, y: centre.y + Math.sin(angle) * TWIN_GAP }
+    const { width, height } = state.setup
+    const inside = twin.x > 60 && twin.x < width - 60 && twin.y > 60 && twin.y < height - 60
+    const clearOfCracks = state.cracks.every((c) => Math.hypot(c.x - twin.x, c.y - twin.y) >= 85)
+    if (inside && clearOfCracks) spawned.push(...spawnCluster(state, twin, 3 + Math.floor(state.random() * 3), null))
+  }
   if (spawned.length > 0) events.push({ type: 'spawn', items: spawned })
 }
 

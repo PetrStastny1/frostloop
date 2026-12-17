@@ -1,0 +1,20 @@
+# Rozhodnutí – Smyčka / Frostloop
+
+Formát: datum · otázka · rozhodnutí · důvod · stav.
+
+## 2026-12-17
+
+1. **Renderer: Canvas 2D, ne Three.js.** Hra je čistě shora (2D), laťka „Slice Master“ je o lesku a odezvě, ne o 3D. Canvas 2D s aditivním mícháním (`lighter`), gradienty a předpřipraveným ledem v offscreen canvasu zvládne záři, odlesky a částice za 60 fps i na telefonu; build má 55 kB JS (18 kB gzip) místo ~600 kB s Three.js; deterministická logika (pevný krok 1/60 s) zůstává oddělená od kreslení. Three.js by dávalo smysl jen pro skutečné 3D (kamera, stíny, odrazy) nebo post-processing bloom; bloom zatím nahrazují vrstvené tahy. Kdyby po bráně vzhledu vybraný směr potřeboval skutečný bloom nebo refrakci ledu, zvážit WebGL vrstvu jen pro efekty. · platí
+2. **Stack** podle Parcel Pull: TypeScript 7, Vite 8 (`base: './'`), oxlint, `node --test`, Playwright. Jediná nová runtime závislost `lucide-static` (ISC) kvůli ikonám; do buildu jdou jen použité SVG. · platí
+3. **Ovládání: výchozí jedno tlačítko** (drž = doleva, pusť = rovně), dvě poloviny obrazovky jako volba v Nastavení. Kontrola: stejný autopilot (`tools/control-check.ts`, 40 jízd × 3 jezera) získá s jedním tlačítkem o 1–7 % méně mincí než s dvěma polovinami, skoro stejný počet smyček a stejný čas první smyčky (3,1–3,5 s). Rozdíl je malý, jedno tlačítko je háček hry a portálová konvence. Autopilot ale není člověk: rozhodne test se 7 lidmi (arkady.md, kritérium 4). · k potvrzení testem
+4. **Svět má pevnou kratší stranu 500 jednotek**, delší podle poměru obrazovky (max. 960). Na telefonu na výšku je jezero vysoké, na desktopu široké. Pravidla a rychlosti jsou v jednotkách světa, takže obtížnost je stejná; na desktopu je jen víc místa do šířky. · platí
+5. **První jízda: shluk 4 mincí přímo před bruslařem a čárkovaný kruh** (jen v úplně první jízdě, do první smyčky). Bez kruhu první pokus často chytil jen 2 ze 4 mincí, protože nejmenší kruh má poloměr 52 jednotek. · platí
+6. **Praskliny nikdy uvnitř shluku** (min. 85 jednotek od středu nového shluku). Prasklina uvnitř by shluk udělala nechytatelným; na okraji je to rozhodnutí. · platí
+7. **Mise: 2 na jezero, obě odemknou další jezero** (rozsah prototypu podle arkady.md). Čísla: rybník 5 v jedné smyčce a 40 mincí za jízdu; hory 8 v jedné smyčce a 4 smyčky v řadě; fjord 3 zlaté ryby a 10 v jedné smyčce. · k doladění testem
+8. **Vylepšení 3 × 5 úrovní**: čepel (stopa 520 → 1060), brusle (rychlost 170 → 240), výdrž (35 → 60 s). Ceny 15–230. Autopilot vydělá ~100 mincí za jízdu, člověk odhadem 30–60 (odhad). · k doladění testem
+9. **Instrumentace jen lokálně** (`localStorage` klíč `smycka.playtest.v1`): počet sezení, čas sezení (jen viditelná stránka), počet a délka jízd, čas do první smyčky, posledních 60 jízd. Panel za `?debug=1` s exportem JSON. Nic neodchází ze zařízení. Před odesláním na portál panel odstranit (Poki pravidlo č. 16 v portal-strategy.md). · platí pro prototyp
+10. **Anglický název: Frostloop** (pracovně Smyčka). Ověřeno hledáním 17. 12. 2026: nenašel jsem hru „Frostloop“; existují jam hry „Lasso Lake“ (itch.io) a „Loop Skate“ (LD47) a „Loop Skater“, proto ne „Loop Lake“/„Lasso Lake“. Před vydáním ověřit ochranné známky a obchody. · k potvrzení Petrem
+11. **Repozitář jen lokální** `/home/claude/smycka`, větev `proto/prototype-v1` (na `main` se necommituje). Žádný GitHub, push ani nasazení (zadání ředitele). · platí
+12. **Brána vzhledu: doporučuji směr 1 Polar Night.** Důvody v `docs/design/variants/README.md`. Výběr dělá Petr. · čeká na Petra
+13. **Dvojice shluků (45 % nových shluků, 100 jednotek od sebe).** Sebekritika ukázala, že bez nich se skoro vždy vyplatí nejmenší kruh kolem jednoho shluku a rozhodnutí „velká smyčka kvůli násobiči“ (kritérium 3 testu) by v prvních jezerech chybělo. Smyčka kolem obou potřebuje ~520+ jednotek stopy, takže dává smysl vylepšovat Čepel. · k ověření testem
+14. **Role kritika a designéra dělal tentýž agent** (v tomto běhu nebylo možné spustit samostatné subagenty). Sebekritika v `docs/review/CRITIC-hratelna-verze.md` proto není nezávislá; před stavbou plné verze ji zopakovat nezávislým `game-critic`. · otevřené
