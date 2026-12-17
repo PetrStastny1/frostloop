@@ -410,7 +410,9 @@ function findFreeSpot(state: RunState, margin: number, awayFromSkater: number): 
     for (const other of [...state.items, ...state.cracks]) {
       crowd = Math.min(crowd, Math.hypot(candidate.x - other.x, candidate.y - other.y))
     }
-    const score = Math.min(crowd, 160) + (fromSkater > awayFromSkater ? 200 : 0)
+    // A crack inside a cluster would make it uncatchable; near its edge it is a decision.
+    const crackTooClose = state.cracks.some((c) => Math.hypot(candidate.x - c.x, candidate.y - c.y) < 85)
+    const score = Math.min(crowd, 160) + (fromSkater > awayFromSkater ? 200 : 0) - (crackTooClose ? 1000 : 0)
     if (score > bestScore) {
       bestScore = score
       best = candidate
