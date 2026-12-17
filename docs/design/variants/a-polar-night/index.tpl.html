@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Frostloop · A Polar Night</title>
+<style>
+  :root {
+    --ink: #eaf4ff; --ink-2: #9fb6cc; --gold: #ffcf5a; --gold-2: #f2a93b; --ice: #7ee8ff;
+    --glass: rgba(8, 18, 34, 0.55); --line: rgba(190, 225, 255, 0.14);
+    --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #02060d; color: var(--ink); font-family: var(--font); }
+  canvas { position: absolute; inset: 0; }
+  .ui { position: absolute; inset: 0; }
+  svg { width: 22px; height: 22px; stroke-width: 1.75; display: block; }
+  .pill { height: 44px; border-radius: 22px; padding: 0 16px; display: inline-flex; align-items: center; gap: 10px;
+    background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(14px); font-weight: 700; font-size: 18px;
+    font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+  .coin { width: 22px; height: 22px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 34% 30%, #fffbe0 0 12%, #ffd86b 35%, #e09a24 75%, #8f5a10);
+    box-shadow: 0 0 12px rgba(255, 196, 80, 0.55), inset 0 0 0 2px rgba(255, 244, 200, 0.35); }
+  .icon-btn { width: 44px; padding: 0; justify-content: center; }
+  /* in-game HUD */
+  .hud { position: absolute; left: 16px; right: 16px; top: 14px; display: flex; gap: 10px; align-items: center; }
+  .timer { margin: 0 auto; min-width: 150px; justify-content: center; position: relative; overflow: hidden; }
+  .timer i { position: absolute; left: 0; bottom: 0; height: 3px; width: 62%; background: linear-gradient(90deg, #7ee8ff, #c3f6ff); box-shadow: 0 0 10px #7ee8ff; }
+  .streak { color: var(--gold); font-size: 15px; }
+  .missionchip { position: absolute; left: 16px; bottom: 16px; font-size: 14px; font-weight: 600; color: var(--ink-2); height: 40px; }
+  .missionchip b { color: var(--ink); }
+  /* title */
+  .title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding: 18px 18px 28px;
+    background: linear-gradient(180deg, rgba(2,6,13,.55), rgba(2,6,13,0) 38%, rgba(2,6,13,0) 58%, rgba(2,6,13,.85)); }
+  .topbar { width: 100%; display: flex; justify-content: space-between; }
+  .logo { text-align: center; margin-top: 7vh; }
+  .logo h1 { margin: 0; font-weight: 800; font-size: clamp(56px, 14vw, 120px); letter-spacing: -0.035em; line-height: .9;
+    background: linear-gradient(180deg, #ffffff 0%, #dff6ff 50%, #8fdcf5 100%); -webkit-background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 28px rgba(126, 232, 255, 0.35)); }
+  .logo h1 span { background: linear-gradient(180deg, #fff3c4, #ffcf5a 55%, #e9a032); -webkit-background-clip: text; color: transparent; }
+  .logo p { margin: 12px 0 0; color: var(--ink-2); font-size: 17px; letter-spacing: 0.02em; }
+  .actions { width: 100%; max-width: 420px; display: grid; gap: 12px; margin-top: auto; }
+  .btn { min-height: 54px; border-radius: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; font-weight: 700; font-size: 17px;
+    border: 1px solid var(--line); background: rgba(190, 225, 255, 0.08); color: var(--ink); backdrop-filter: blur(12px); }
+  .btn.primary { min-height: 64px; font-size: 21px; border: 0; color: #2b1800;
+    background: linear-gradient(180deg, #ffe9a6, #ffcf5a 50%, #eba53a); box-shadow: 0 10px 34px rgba(255, 186, 60, 0.35), inset 0 1px 0 rgba(255,255,255,.7); }
+  .btn.primary small { font-weight: 600; opacity: .7; font-size: 15px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+  .row .btn { flex-direction: column; gap: 4px; font-size: 13px; min-height: 64px; color: var(--ink-2); }
+  .row .btn svg { color: var(--ice); }
+  .progress { display: flex; gap: 8px; justify-content: center; align-items: center; color: var(--ink-2); font-size: 14px; margin-bottom: 2px; }
+  .progress i { width: 26px; height: 4px; border-radius: 2px; background: rgba(190, 225, 255, 0.2); }
+  .progress i.on { background: var(--gold); box-shadow: 0 0 8px rgba(255, 207, 90, 0.6); }
+  @media (min-aspect-ratio: 1/1) {
+    .title { align-items: flex-start; justify-content: center; padding: 0 0 0 8vw;
+      background: linear-gradient(90deg, rgba(2,6,13,.9) 0%, rgba(2,6,13,.55) 34%, rgba(2,6,13,0) 60%); }
+    .topbar { position: absolute; top: 18px; left: 18px; right: 18px; width: auto; }
+    .logo { text-align: left; margin: 0 0 40px; }
+    .logo h1 { font-size: 120px; }
+    .actions { max-width: 400px; margin-top: 0; }
+    .progress { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui" id="ui"></div>
+<script src="../shared/scene.js"></script>
+<script src="../shared/painters.js"></script>
+<script>
+const M = Mock
+const ctx = M.setupCanvas(document.getElementById('c'))
+const ui = document.getElementById('ui')
+const W = M.W, H = M.H
+
+function lake(box, seed) {
+  const g = ctx.createLinearGradient(box.x, box.y, box.x + box.w * 0.4, box.y + box.h)
+  g.addColorStop(0, '#0c2543'); g.addColorStop(0.55, '#071a31'); g.addColorStop(1, '#040e1d')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  const rand = M.rng(seed)
+  // Aurora reflected on the ice, very soft.
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'
+  for (let band = 0; band < 3; band++) {
+    const y0 = box.y + box.h * (0.08 + band * 0.07)
+    const grad = ctx.createLinearGradient(0, y0 - 80, 0, y0 + 120)
+    const col = band === 1 ? '150, 110, 255' : '90, 255, 200'
+    grad.addColorStop(0, `rgba(${col}, 0)`); grad.addColorStop(0.5, `rgba(${col}, ${0.07 - band * 0.015})`); grad.addColorStop(1, `rgba(${col}, 0)`)
+    ctx.fillStyle = grad
+    ctx.beginPath(); ctx.moveTo(0, y0)
+    for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y0 + Math.sin(x / 160 + band) * 40 + Math.sin(x / 70) * 10)
+    ctx.lineTo(W, y0 + 160); ctx.lineTo(0, y0 + 160); ctx.closePath(); ctx.fill()
+  }
+  // Under-ice lights: lanterns frozen deep below.
+  for (let i = 0; i < 9; i++) {
+    const x = box.x + rand() * box.w, y = box.y + rand() * box.h, r = 60 + rand() * 200
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r)
+    const c = i % 3 === 0 ? '255, 190, 90' : i % 3 === 1 ? '90, 220, 255' : '140, 120, 255'
+    rg.addColorStop(0, `rgba(${c}, ${i % 3 === 0 ? 0.16 : 0.12})`); rg.addColorStop(1, `rgba(${c}, 0)`)
+    ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, r * 2, r * 2)
+    if (i % 3 === 0) { ctx.fillStyle = 'rgba(255, 220, 150, 0.35)'; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, 7); ctx.fill() }
+  }
+  ctx.restore()
+  // Frost, bubbles, scratches.
+  for (let i = 0; i < (box.w * box.h) / 700; i++) { ctx.fillStyle = `rgba(220,240,255,${0.02 + rand() * 0.07})`; ctx.fillRect(box.x + rand() * box.w, box.y + rand() * box.h, 1.2, 1.2) }
+  ctx.lineCap = 'round'
+  for (let i = 0; i < 46; i++) {
+    const x = box.x + rand() * box.w, y = box.y + rand() * box.h, a = rand() * 6.28, l = 80 + rand() * 260, b = (rand() - .5) * 140
+    ctx.strokeStyle = `rgba(225, 242, 255, ${0.03 + rand() * 0.05})`; ctx.lineWidth = .6 + rand()
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(a) * l / 2 - Math.sin(a) * b, y + Math.sin(a) * l / 2 + Math.cos(a) * b, x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke()
+  }
+  for (let i = 0; i < 30; i++) { ctx.strokeStyle = `rgba(210,240,255,${0.08 + rand() * .1})`; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(box.x + rand() * box.w, box.y + rand() * box.h, 1.5 + rand() * 4, 0, 7); ctx.stroke() }
+  // Vignette.
+  const vr = Math.hypot(W, H) / 2
+  const v = ctx.createRadialGradient(W / 2, H / 2, vr * 0.4, W / 2, H / 2, vr)
+  v.addColorStop(0, 'rgba(0,3,9,0)'); v.addColorStop(1, 'rgba(0,3,9,0.6)')
+  ctx.fillStyle = v; ctx.fillRect(0, 0, W, H)
+}
+
+const THEME = {
+  haloBlend: 'lighter', glowBlend: 'lighter', shadow: 'rgba(0,4,10,.45)',
+  crackHalo: 'rgba(0, 3, 8, .85)', crackDark: 'rgba(0,3,8,.95)', crackEdge: 'rgba(205, 238, 255, .8)',
+  trailLayers: (c) => [[18, .1, c], [9, .3, c], [3, .95, '#ffffff']],
+  loopFill0: (s) => `rgba(255, 214, 110, ${0.42 * s})`, loopFill1: (s) => `rgba(255, 170, 50, ${0.16 * s})`,
+  loopGlow: 'rgba(255, 196, 80, 1)', loopStroke: 'rgba(255, 210, 110, .8)', loopCore: '#fff6d8',
+  ring: 'rgba(255, 230, 160, .35)', ring2: 'rgba(255, 230, 160, .15)', spark: '#fff2c0', spark2: '#ffffff',
+  popStroke: 'rgba(30, 14, 0, .55)', popGlow: 'rgba(255, 190, 60, .8)', popTop: '#fffbe6',
+  flyTrail: (a) => `rgba(255, 214, 110, ${a})`, snowAlpha: 1, snowColor: '#eaf6ff', streak: 'rgba(230, 245, 255, .18)',
+  relicHalo: 'rgba(255, 200, 110, .3)',
+}
+Paint.use(ctx, THEME)
+const { coin, gem, relic, item, crack, skater, snowball, fish, trail, closedLoop, popup, flyers, snow } = Paint
+
+const ICON = { pause: `{{icon:pause}}`, settings: `{{icon:settings}}`, play: `{{icon:play}}`, ruler: `{{icon:arrow-up-circle}}`, map: `{{icon:map}}`, gem: `{{icon:gem}}`, target: `{{icon:target}}` }
+
+if (M.screen === 'game') {
+  const top = M.portrait ? 72 : 76
+  const box = { x: 10, y: top, w: W - 20, h: H - top - 10 }
+  lake(box, 11)
+  ctx.strokeStyle = 'rgba(200, 235, 255, .28)'; ctx.lineWidth = 1.5; ctx.strokeRect(box.x, box.y, box.w, box.h)
+  const s = M.situation(box)
+  for (const c of s.crack) crack(c, s.unit)
+  fish(s.fish)
+  closedLoop(s)
+  for (const it of [...s.next, ...s.far]) item(it, s.unit)
+  for (const it of s.inside) item(it, s.unit, 1.12)
+  trail(s.trail, '#7ee8ff', s.unit)
+  snowball(s.snowball, s.unit)
+  skater(s.skater, s.unit)
+  flyers(s, { x: 40, y: 36 })
+  popup('×3', s.loopC.x, s.loopC.y - s.loopR * .42, 54 * s.unit, '#ffcf5a')
+  popup('+42', s.loopC.x, s.loopC.y + s.loopR * .2, 30 * s.unit, '#ffe3a0')
+  snow(5)
+  ui.innerHTML = `
+    <div class="hud">
+      <div class="pill"><span class="coin"></span>1 284</div>
+      <div class="pill timer">0:31 <span class="streak">· streak 3</span><i></i></div>
+      <div class="pill icon-btn">${ICON.pause}</div>
+    </div>
+    <div class="pill missionchip">${ICON.target}<span>Catch <b>8</b> in one loop · <b>7</b>/8</span></div>`
+} else {
+  lake({ x: 0, y: 0, w: W, h: H }, 23)
+  const box = M.portrait ? { x: 0, y: H * 0.34, w: W, h: H * 0.4 } : { x: W * 0.38, y: H * 0.08, w: W * 0.6, h: H * 0.86 }
+  const s = M.situation(box)
+  crack(s.crack[0], s.unit); fish(s.fish)
+  closedLoop(s, 0.8)
+  for (const it of s.next) item(it, s.unit)
+  for (const it of [...s.inside, ...s.flying]) item(it, s.unit, 1.1)
+  // Skater mid-carve on the loop's edge.
+  const p = s.loop[40]
+  skater({ x: p.x, y: p.y, heading: Math.atan2(s.loop[41].y - p.y, s.loop[41].x - p.x) }, s.unit)
+  snow(9)
+  ui.innerHTML = `
+    <div class="title">
+      <div class="topbar"><div class="pill"><span class="coin"></span>1 284</div><div class="pill icon-btn">${ICON.settings}</div></div>
+      <div class="logo"><h1>Frost<span>loop</span></h1><p>Close the loop. Keep the treasure.</p></div>
+      <div class="actions">
+        <div class="progress"><span>Night Fjord</span><i class="on"></i><i class="on"></i><i></i></div>
+        <div class="btn primary">${ICON.play} Skate <small>· Night Fjord</small></div>
+        <div class="row"><div class="btn">${ICON.ruler}Upgrades</div><div class="btn">${ICON.map}Lakes</div><div class="btn">${ICON.gem}Album 7/24</div></div>
+      </div>
+    </div>`
+}
+</script>
+</body>
+</html>

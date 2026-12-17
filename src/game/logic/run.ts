@@ -96,6 +96,8 @@ export interface RunState {
   fishCaught: number
   nextId: number
   spawnCooldown: number
+  /** Centre of the opening cluster, used by the first-run guide ring. */
+  opening: Vec
   random: () => number
 }
 
@@ -123,12 +125,13 @@ export function createRun(setup: RunSetup): RunState {
     fishCaught: 0,
     nextId: 1,
     spawnCooldown: 0.8,
+    opening: { x: width / 2 - TURN_RADIUS, y: height - 110 - 230 },
     random,
   }
   state.trail.push({ x: state.skater.x, y: state.skater.y })
   placeCracks(state)
   // The opening cluster sits right ahead of the skater so the first loop needs no searching.
-  spawnCluster(state, { x: width / 2 - TURN_RADIUS, y: height - 110 - 230 }, 4, 'coin')
+  spawnCluster(state, state.opening, 4, 'coin')
   for (let i = 0; i < setup.lake.fish; i++) spawnFish(state)
   return state
 }

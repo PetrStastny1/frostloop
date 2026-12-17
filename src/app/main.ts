@@ -105,6 +105,7 @@ function goTitle(): void {
   botMemory = createBotMemory()
   view = fitView(run)
   fx.flyers = []
+  scene.guide = false
   show(
     titleScreen(progress, {
       play: startRun,
@@ -167,6 +168,7 @@ function startRun(): void {
   fx.flyers = []
   fx.particles = []
   collapses = 0
+  scene.guide = progress.runsPlayed === 0
   mode = 'run'
   show(null)
   buildHud()

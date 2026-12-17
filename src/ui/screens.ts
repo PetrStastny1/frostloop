@@ -121,7 +121,7 @@ export function resultsScreen(
     ),
     el(
       'div',
-      { class: 'row' },
+      { class: 'row lead' },
       button('btn btn-secondary', [t('upgrades')], actions.shop, { 'data-testid': 'results-shop' }),
       button('btn btn-primary', [t('again')], actions.again, { 'data-testid': 'again' }),
     ),

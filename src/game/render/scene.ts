@@ -144,6 +144,9 @@ export class Scene {
     this.scarf = []
   }
 
+  /** First run only: a dashed ring shows the circle to skate around the opening coins. */
+  guide = false
+
   draw(ctx: CanvasRenderingContext2D, run: RunState, view: View, fx: Fx, now: number): void {
     this.prepare(run, view)
     const palette = PALETTES[run.setup.lake.id]
@@ -165,6 +168,7 @@ export class Scene {
     if (this.scratches) ctx.drawImage(this.scratches, 0, 0, width, height)
 
     for (const crack of run.cracks) drawCrack(ctx, crack, now)
+    if (this.guide && run.loops === 0) drawGuide(ctx, run.opening, now)
     for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now)
     drawTrail(ctx, run, now)
     fx.drawWorld(ctx)
@@ -308,6 +312,18 @@ export class Scene {
     ctx.fillStyle = this.vignette
     ctx.fillRect(0, 0, view.width, view.height)
   }
+}
+
+function drawGuide(ctx: CanvasRenderingContext2D, centre: Vec, now: number): void {
+  ctx.save()
+  ctx.strokeStyle = 'rgba(126, 232, 255, 0.55)'
+  ctx.lineWidth = 2
+  ctx.setLineDash([6, 8])
+  ctx.lineDashOffset = -now * 30
+  ctx.beginPath()
+  ctx.arc(centre.x, centre.y, TURN_RADIUS + 4, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.restore()
 }
 
 function drawTrail(ctx: CanvasRenderingContext2D, run: RunState, now: number): void {

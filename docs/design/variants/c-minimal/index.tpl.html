@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Frostloop · C Minimal Chart</title>
+<style>
+  :root { --paper: #ece7de; --ink: #15202e; --ink-2: #6b7280; --gold: #e9b330; --coral: #e8664f; --sea: #c9d8d6;
+    --font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--font); }
+  canvas { position: absolute; inset: 0; }
+  .ui { position: absolute; inset: 0; }
+  svg { width: 22px; height: 22px; stroke-width: 2.25; display: block; }
+  /* in-game: typography in the corners, no containers */
+  .score { position: absolute; left: 20px; top: 14px; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+  .score small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--ink-2); margin-top: 4px; text-transform: uppercase; }
+  .clock { position: absolute; right: 74px; top: 12px; width: 48px; height: 48px; display: grid; place-items: center; font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .clock svg.ring { position: absolute; inset: 0; width: 48px; height: 48px; transform: rotate(-90deg); }
+  .pause { position: absolute; right: 16px; top: 14px; width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; border: 2px solid var(--ink); }
+  .mult { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); font-weight: 800; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; display: flex; gap: 8px; align-items: center; }
+  .mult i { width: 8px; height: 8px; border-radius: 4px; background: var(--ink); }
+  .mult i.off { background: rgba(21, 32, 46, .2); }
+  @media (max-width: 500px) { .mult { left: auto; right: 132px; transform: none; } .mult span { display: none; } }
+  .goal { position: absolute; left: 20px; bottom: 18px; font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+  .goal b { color: var(--ink); }
+  /* title */
+  .title { position: absolute; inset: 0; padding: 22px; display: flex; flex-direction: column; }
+  .top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .top .wallet { display: flex; gap: 10px; align-items: center; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; background: var(--gold); box-shadow: inset -3px -3px 0 rgba(0,0,0,.12); }
+  .round { width: 44px; height: 44px; border-radius: 22px; display: grid; place-items: center; border: 2px solid var(--ink); }
+  .word { margin-top: 3vh; font-weight: 900; font-size: clamp(76px, 24vw, 176px); line-height: .82; letter-spacing: -0.06em; }
+  .word span { display: block; padding-bottom: .08em; color: transparent; -webkit-text-stroke: 2.5px var(--ink); }
+  .kicker { margin-top: 0.9em; font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); }
+  .actions { margin-top: auto; display: grid; gap: 14px; }
+  .lake { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--ink); padding-top: 12px; font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .lake b { color: var(--ink); font-size: 20px; letter-spacing: -0.01em; text-transform: none; }
+  .btn { min-height: 62px; border-radius: 31px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px 0 28px; background: var(--ink); color: var(--paper); font-weight: 800; font-size: 20px; }
+  .btn span.go { width: 44px; height: 44px; border-radius: 22px; background: var(--gold); color: var(--ink); display: grid; place-items: center; }
+  .links { display: flex; gap: 22px; font-weight: 700; font-size: 16px; }
+  .links span { display: inline-flex; align-items: center; min-height: 44px; border-bottom: 2px solid var(--ink); }
+  @media (min-aspect-ratio: 1/1) {
+    .title { padding: 40px 56px; }
+    .word { font-size: 200px; margin-top: 10vh; }
+    .kicker { margin-top: 64px; }
+    .actions { width: 440px; margin-bottom: 20px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="ui" id="ui"></div>
+<script src="../shared/scene.js"></script>
+<script>
+const M = Mock
+const ctx = M.setupCanvas(document.getElementById('c'))
+const ui = document.getElementById('ui')
+const W = M.W, H = M.H
+const INK = '#15202e', GOLD = '#e9b330', CORAL = '#e8664f', PAPER = '#ece7de'
+
+function chart(box, seed) {
+  // The lake as a bathymetric chart: flat water tone with depth contours.
+  ctx.fillStyle = '#d3dfdc'; ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 28); ctx.fill()
+  ctx.save(); ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 28); ctx.clip()
+  const rand = M.rng(seed)
+  const centres = [0, 1].map(() => ({ x: box.x + rand() * box.w, y: box.y + rand() * box.h, k: rand() * 6 }))
+  for (const c of centres) {
+    for (let r = 30; r < Math.max(box.w, box.h); r += 42) {
+      ctx.strokeStyle = 'rgba(21, 32, 46, 0.075)'; ctx.lineWidth = 1
+      ctx.beginPath()
+      for (let i = 0; i <= 72; i++) { const a = (i / 72) * 6.283, rr = r * (1 + 0.08 * Math.sin(a * 3 + c.k) + 0.05 * Math.sin(a * 5 + r * .01)); const x = c.x + Math.cos(a) * rr * 1.2, y = c.y + Math.sin(a) * rr; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y) }
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+}
+
+function coin(x, y, r) {
+  ctx.fillStyle = 'rgba(21,32,46,.12)'; ctx.beginPath(); ctx.arc(x + r * .25, y + r * .3, r, 0, 7); ctx.fill()
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * .35, y - r * .35, r * .22, 0, 7); ctx.fill()
+}
+function gem(x, y, r) {
+  ctx.fillStyle = 'rgba(21,32,46,.12)'; hex(x + r * .25, y + r * .3, r); ctx.fill()
+  ctx.fillStyle = CORAL; hex(x, y, r); ctx.fill()
+  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.moveTo(x, y); for (let i = 3; i <= 5; i++) { const a = i * Math.PI / 3 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) } ctx.closePath(); ctx.fill()
+}
+function hex(x, y, r) { ctx.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 - Math.PI / 2; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) } ctx.closePath() }
+function relic(x, y, r) {
+  const s = r * 1.15
+  ctx.fillStyle = 'rgba(21,32,46,.12)'; ctx.beginPath(); ctx.roundRect(x - s + 3, y - s + 4, s * 2, s * 2, 6); ctx.fill()
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - s, y - s, s * 2, s * 2, 6); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.arc(x, y, s * .55, 0, 7); ctx.fill()
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(x, y - s * .45); ctx.lineTo(x + s * .12, y); ctx.lineTo(x, y + s * .45); ctx.lineTo(x - s * .12, y); ctx.closePath(); ctx.fill()
+}
+function item(it, unit, k = 1) { const r = 11 * unit * k; it.kind === 'coin' ? coin(it.x, it.y, r) : it.kind === 'gem' ? gem(it.x, it.y, r * 1.05) : relic(it.x, it.y, r) }
+
+function crack(c, unit) {
+  ctx.save(); ctx.translate(c.x, c.y)
+  ctx.fillStyle = 'rgba(21,32,46,.1)'; ctx.beginPath(); ctx.arc(0, 0, 30 * unit, 0, 7); ctx.fill()
+  ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+  const rand = M.rng(Math.round(c.x))
+  ctx.beginPath()
+  for (let a = 0; a < 6; a++) { const ang = a / 6 * 6.28 + rand() * .4, l = (14 + rand() * 14) * unit; ctx.moveTo(0, 0); ctx.lineTo(Math.cos(ang + .3) * l * .5, Math.sin(ang + .3) * l * .5); ctx.lineTo(Math.cos(ang) * l, Math.sin(ang) * l) }
+  ctx.stroke(); ctx.restore()
+}
+function skater(s, unit) {
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.heading)
+  ctx.fillStyle = 'rgba(21,32,46,.15)'; ctx.beginPath(); ctx.ellipse(3, 4, 16 * unit, 12 * unit, 0, 0, 7); ctx.fill()
+  // A single chevron mark: the skater as a direction.
+  const r = 15 * unit
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(r, 0); ctx.lineTo(-r * .8, -r * .75); ctx.lineTo(-r * .35, 0); ctx.lineTo(-r * .8, r * .75); ctx.closePath(); ctx.fill()
+  ctx.fillStyle = CORAL; ctx.beginPath(); ctx.arc(-r * .05, 0, r * .22, 0, 7); ctx.fill()
+  ctx.restore()
+}
+function trail(pts, unit) {
+  ctx.save(); ctx.strokeStyle = INK; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+  for (let i = 1; i < pts.length; i++) { ctx.lineWidth = 4.5 * unit; ctx.globalAlpha = .25 + .75 * i / pts.length; ctx.beginPath(); ctx.moveTo(pts[i - 1].x, pts[i - 1].y); ctx.lineTo(pts[i].x, pts[i].y); ctx.stroke() }
+  ctx.restore()
+}
+function closedLoop(s) {
+  ctx.save()
+  M.path(ctx, s.loop, true)
+  ctx.fillStyle = 'rgba(233, 179, 48, .9)'; ctx.fill()
+  ctx.strokeStyle = INK; ctx.lineWidth = 4.5 * s.unit; ctx.lineJoin = 'round'; ctx.stroke()
+  // Echo rings, drawn like chart contours.
+  for (const [k, a] of [[1.35, .5], [1.6, .25]]) { ctx.strokeStyle = `rgba(21,32,46,${a})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s.loopC.x, s.loopC.y, s.loopR * k, 0, 7); ctx.stroke() }
+  ctx.restore()
+}
+function tag(text, x, y, size, fill, ink) {
+  ctx.save(); ctx.font = `900 ${size}px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  const w = ctx.measureText(text).width + size * .7, h = size * 1.15
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill()
+  ctx.fillStyle = ink; ctx.fillText(text, x, y + size * .04); ctx.restore()
+}
+function snowball(b, unit) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5])
+  ctx.beginPath(); ctx.moveTo(b.x - Math.cos(b.dir) * b.r * 1.3, b.y - Math.sin(b.dir) * b.r * 1.3); ctx.lineTo(b.x - Math.cos(b.dir) * b.r * 4.5, b.y - Math.sin(b.dir) * b.r * 4.5); ctx.stroke(); ctx.setLineDash([])
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill(); ctx.stroke()
+}
+function fish(f) {
+  ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.heading); ctx.globalAlpha = .55
+  ctx.fillStyle = GOLD; ctx.beginPath(); ctx.ellipse(0, 0, f.r, f.r * .42, 0, 0, 7); ctx.fill()
+  ctx.beginPath(); ctx.moveTo(-f.r * .8, 0); ctx.lineTo(-f.r * 1.5, -f.r * .5); ctx.lineTo(-f.r * 1.5, f.r * .5); ctx.closePath(); ctx.fill()
+  ctx.restore()
+}
+function flyers(s, target) {
+  s.flying.forEach((it, i) => {
+    const t = .25 + i * .22
+    const mid = { x: (it.x + target.x) / 2 - 40, y: Math.min(it.y, target.y) - 60 }
+    const p = (tt) => ({ x: (1 - tt) ** 2 * it.x + 2 * (1 - tt) * tt * mid.x + tt * tt * target.x, y: (1 - tt) ** 2 * it.y + 2 * (1 - tt) * tt * mid.y + tt * tt * target.y })
+    ctx.strokeStyle = 'rgba(21,32,46,.35)'; ctx.lineWidth = 1.5; ctx.setLineDash([2, 4]); ctx.beginPath()
+    for (let k = 0; k <= 10; k++) { const q = p(t * k / 10); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y) }
+    ctx.stroke(); ctx.setLineDash([])
+    const q = p(t); item({ kind: it.kind, x: q.x, y: q.y }, s.unit, 1.1)
+  })
+}
+
+const ICON = { pause: `{{icon:pause}}`, settings: `{{icon:settings}}`, arrow: `{{icon:arrow-right}}` }
+
+if (M.screen === 'game') {
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H)
+  const top = 74
+  const box = { x: 12, y: top, w: W - 24, h: H - top - 12 }
+  chart(box, 4)
+  ctx.save(); ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 28); ctx.clip()
+  const s = M.situation(box)
+  for (const c of s.crack) crack(c, s.unit)
+  fish(s.fish)
+  closedLoop(s)
+  for (const it of [...s.next, ...s.far]) item(it, s.unit)
+  for (const it of s.inside) item(it, s.unit, 1.05)
+  trail(s.trail, s.unit)
+  snowball(s.snowball, s.unit)
+  skater(s.skater, s.unit)
+  ctx.restore()
+  flyers(s, { x: 34, y: 30 })
+  tag('×3', s.loopC.x, s.loopC.y - s.loopR * .35, 40 * s.unit, INK, PAPER)
+  tag('+42', s.loopC.x, s.loopC.y + s.loopR * .25, 24 * s.unit, '#ffffff', INK)
+  ui.innerHTML = `
+    <div class="score">1 284<small>coins</small></div>
+    <div class="mult"><i></i><i></i><i></i><i class="off"></i><span>&nbsp;streak</span></div>
+    <div class="clock"><svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="none" stroke="rgba(21,32,46,.15)" stroke-width="3"/><circle cx="24" cy="24" r="21" fill="none" stroke="#15202e" stroke-width="3" stroke-dasharray="132" stroke-dashoffset="50" stroke-linecap="round"/></svg>31</div>
+    <div class="pause">${ICON.pause}</div>
+    <div class="goal">Goal · catch 8 in one loop · <b>7/8</b></div>`
+} else {
+  ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H)
+  const box = M.portrait ? { x: 22, y: H * 0.44, w: W - 44, h: H * 0.28 } : { x: W * 0.47, y: 40, w: W * 0.53 - 40, h: H - 80 }
+  chart(box, 9)
+  ctx.save(); ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, 28); ctx.clip()
+  const s = M.situation(box)
+  closedLoop(s)
+  for (const it of s.next) item(it, s.unit)
+  for (const it of [...s.inside, ...s.flying]) item(it, s.unit, 1.05)
+  const p = s.loop[40]
+  skater({ x: p.x, y: p.y, heading: Math.atan2(s.loop[41].y - p.y, s.loop[41].x - p.x) }, s.unit)
+  crack(s.crack[0], s.unit)
+  ctx.restore()
+  ui.innerHTML = `
+    <div class="title">
+      <div class="top"><div class="wallet"><span class="dot"></span>1 284</div><div class="round">${ICON.settings}</div></div>
+      <div class="word">Frost<span>loop</span></div>
+      <div class="kicker">Close the loop · keep the treasure</div>
+      <div class="actions">
+        <div class="lake"><span>Lake 2 of 3<br><b>Mountain Lake</b></span><span>2/3 goals</span></div>
+        <div class="btn">Skate<span class="go">${ICON.arrow}</span></div>
+        <div class="links"><span>Upgrades</span><span>Lakes</span><span>Album 7/24</span></div>
+      </div>
+    </div>`
+}
+</script>
+</body>
+</html>
