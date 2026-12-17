@@ -485,7 +485,8 @@ function drawDebug(): void {
     `first loop ${s.firstLoopSeconds ?? '–'}s after load`,
     last ? `last run: ${last.coins}c, ${last.loops} loops, ${last.breaks} breaks, ${last.collapses} cracks, best ${last.bestLoop}` : 'no runs yet',
     `lake ${lakeById(progress.lake).id} · coins ${progress.coins} · fps ${Math.round(fps)}`,
-    '<button data-act="copy">Copy JSON</button><button data-act="coins">+200 coins</button><button data-act="reset">Reset all</button>',
+    // Buttons only between runs, so the panel never swallows a steering tap.
+    mode === 'run' ? '' : '<button data-act="copy">Copy JSON</button><button data-act="coins">+200 coins</button><button data-act="reset">Reset all</button>',
   ].join('<br>')
 }
 

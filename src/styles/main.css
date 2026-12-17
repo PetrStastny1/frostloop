@@ -616,9 +616,11 @@ input[type='range'] {
 #debug {
   position: absolute;
   left: 8px;
-  bottom: 8px;
+  top: calc(64px + var(--safe-top));
+  pointer-events: none;
+  opacity: 0.85;
   z-index: 10;
-  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   background: rgba(0, 0, 0, 0.72);
   color: #c8f0ff;
   padding: 8px 10px;
@@ -627,6 +629,8 @@ input[type='range'] {
 }
 
 #debug button {
+  pointer-events: auto;
+  min-height: 32px;
   margin: 6px 6px 0 0;
   padding: 4px 8px;
   border: 1px solid #3a5a70;
