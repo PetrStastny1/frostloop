@@ -43,18 +43,11 @@ test('the turn is capped at the tightest circle and changes smoothly', () => {
   assert.ok(seen.every((v) => v >= -1 && v <= 1))
 })
 
-test('a finger on the skater (dead zone) straightens out and keeps the heading instead of flipping', () => {
+test('a finger on the skater (dead zone) keeps the current curve instead of flipping', () => {
   for (const previous of [-0.7, 0, 0.4]) {
-    for (const finger of [{ x: FOLLOW_DEAD_ZONE - 1, y: 0 }, { x: -(FOLLOW_DEAD_ZONE - 1), y: 5 }]) {
-      const next = followTurn(up, finger, previous, DT)
-      assert.ok(Math.abs(next) <= Math.abs(previous), 'never turns harder, either way')
-      assert.ok(Math.abs(next - previous) <= FOLLOW_TURN_SLEW * DT + 1e-9, 'eases out of the curve')
-      assert.ok(Math.sign(next) === Math.sign(previous) || next === 0, 'never flips side')
-    }
+    assert.equal(followTurn(up, { x: FOLLOW_DEAD_ZONE - 1, y: 0 }, previous, DT), previous)
+    assert.equal(followTurn(up, { x: -(FOLLOW_DEAD_ZONE - 1), y: 5 }, previous, DT), previous)
   }
-  let turn = 0.8
-  for (let i = 0; i < 30; i++) turn = followTurn(up, { x: 10, y: 10 }, turn, DT)
-  assert.equal(turn, 0, 'held on the skater, it skates straight on')
 })
 
 test('a finger right behind keeps turning the same way rather than dithering', () => {

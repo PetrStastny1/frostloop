@@ -1,7 +1,7 @@
 import { TURN_RADIUS } from './config.ts'
 import type { Vec } from './geometry.ts'
 
-/** Inside this distance (world units) the finger sits on the skater: straighten out and keep the heading instead of flipping. */
+/** Inside this distance (world units) the finger sits on the skater: keep the current curve instead of flipping. */
 export const FOLLOW_DEAD_ZONE = 34
 /** Heading error (radians) at which follow steering reaches its full turn; smaller errors turn proportionally less. */
 export const FOLLOW_FULL_TURN_ERROR = 0.45
@@ -30,7 +30,7 @@ export function followTurn(skater: Vec & { heading: number }, target: Vec, previ
   const dx = target.x - skater.x
   const dy = target.y - skater.y
   const distance = Math.hypot(dx, dy)
-  if (distance < FOLLOW_DEAD_ZONE) return aimTurn(skater.heading, skater.heading, previous, dt)
+  if (distance < FOLLOW_DEAD_ZONE) return previous
   const bearing = Math.atan2(dy, dx)
   const towards = angleBetween(skater.heading, bearing)
   // Which way round: the side the finger is on, but a finger nearly dead ahead keeps the current way.
