@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CAMERA_PITCH, fitCamera, followTarget, Projection } from './camera.ts'
+import { CAMERA_PITCH, FOLLOW_BOTTOM, FOLLOW_TOP, NEAR_EDGE, fitCamera, followTarget, Projection } from './camera.ts'
 
 const phone = { width: 390, height: 844 }
 const lakeTall = { width: 500, height: 960 }
@@ -35,8 +35,21 @@ test('phone portrait: the lake spans the width and starts under the HUD', () => 
   assert.ok(fit.tzMax > fit.tzMin)
 })
 
+test('touch follow keeps the skater a little above the middle while the lake allows it', () => {
+  const fit = fitCamera({ screen: phone, lake: lakeTall, band: { top: 118, bottom: 10, side: 4 }, fov: 20, whole: false })
+  for (const at of [{ x: 250, y: 500 }, { x: 80, y: 650 }, { x: 420, y: 560 }]) {
+    let tz = fit.tzMin
+    for (let i = 0; i < 4; i++) tz = followTarget(fit, tz, at)
+    const y = fit.base.withTarget(tz).toScreen(at.x, at.y).y
+    assert.ok(y >= phone.height * FOLLOW_TOP - 0.5 && y <= phone.height * FOLLOW_BOTTOM + 0.5, `skater at ${(y / phone.height).toFixed(2)}`)
+  }
+  // At the near edge the camera stops with the shore at NEAR_EDGE: the thumb zone stays below the lake.
+  const edge = fit.base.withTarget(fit.tzMax).toScreen(250, 966).y
+  assert.ok(Math.abs(edge - phone.height * NEAR_EDGE) < 1, `near shore at ${(edge / phone.height).toFixed(2)}`)
+})
+
 test('touch follow keeps the skater above the thumb and the camera within its range', () => {
-  const fit = fitCamera({ screen: phone, lake: lakeTall, band: { top: 72, bottom: 10, side: 4 }, fov: 20, whole: false, followBottom: 0.58 })
+  const fit = fitCamera({ screen: phone, lake: lakeTall, band: { top: 72, bottom: 10, side: 4 }, fov: 20, whole: false, followBottom: 0.58, nearEdge: 0.58 })
   const low = { x: 250, y: 940 }
   const tz = followTarget(fit, fit.tzMin, low)
   const y = fit.base.withTarget(tz).toScreen(low.x, low.y).y

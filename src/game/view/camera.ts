@@ -115,9 +115,17 @@ export interface FitOptions {
   /** Touch: lowest screen height (fraction) for the skater, so the thumb below never covers them. */
   followBottom?: number
   followTop?: number
+  /** Touch: highest the near edge of the lake rises (fraction) once the camera has run out of lake. */
+  nearEdge?: number
   /** With `whole`: where spare height goes. Bottom leaves the sky and far shore room above the lake. */
   align?: 'centre' | 'bottom'
 }
+
+/** Touch follow band (fractions of the screen height) the skater is kept in while the lake allows it. */
+export const FOLLOW_TOP = 0.36
+export const FOLLOW_BOTTOM = 0.5
+/** At the near end of the lake the camera stops with the near edge this high, the thumb zone below it. */
+export const NEAR_EDGE = 0.62
 
 /** Snowy shore kept in view past the lake edges, world units. */
 const SHORE = 6
@@ -166,10 +174,12 @@ export function fitCamera(options: FitOptions): CameraFit {
     const tz = options.align === 'bottom' ? nearAtBottom : (farAtTop + nearAtBottom) / 2
     return { base: make(distance, tz), tzMin: tz, tzMax: tz, followTop: 0, followBottom: screen.height }
   }
-  const followBottom = screen.height * (options.followBottom ?? 0.58)
-  const followTop = Math.min(followBottom, Math.max(band.top + 40, screen.height * (options.followTop ?? 0.24)))
-  // The camera never shows more than the shore past the far edge, and stops once the near edge is at followBottom.
-  const nearAtFollow = solve(yAt(near), -followBottom, -span, span)
+  // Hold-to-steer: the skater stays a little above the middle, so a thumb anywhere below or beside him gives a
+  // clear direction and the camera carries him on before he reaches it.
+  const followBottom = screen.height * (options.followBottom ?? FOLLOW_BOTTOM)
+  const followTop = Math.min(followBottom, Math.max(band.top + 40, screen.height * (options.followTop ?? FOLLOW_TOP)))
+  // The camera never shows more than the shore past the far edge, and stops once the near edge is at nearEdge.
+  const nearAtFollow = solve(yAt(near), -Math.max(followBottom, screen.height * (options.nearEdge ?? NEAR_EDGE)), -span, span)
   // At rest the far shore sits under the HUD; the camera only ever moves on towards the player.
   return { base: make(distance, farAtTop), tzMin: farAtTop, tzMax: Math.max(farAtTop, nearAtFollow), followTop, followBottom }
 }
