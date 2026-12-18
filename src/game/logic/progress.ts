@@ -270,6 +270,14 @@ export function missionValue(id: string, summary: RunSummary): number {
   }
 }
 
+/**
+ * The daily of `day` is settled when it was claimed that day or the claim is already on a later day. Day keys
+ * compare as text; a clock set back and forward again cannot reopen a day that is behind the last claim.
+ */
+export function dailySettled(record: DailyRecord, day: string): boolean {
+  return record.lastDone !== null && day <= record.lastDone
+}
+
 export interface RunOutcome {
   progress: Progress
   completed: string[]
@@ -303,8 +311,9 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
   let dailyDone = false
   if (summary.daily) {
     const day = summary.daily.day
-    daily = { ...daily, day, best: daily.day === day ? Math.max(daily.best, summary.coins) : summary.coins }
-    if (summary.coins >= summary.daily.target && daily.lastDone !== day) {
+    // An older day than the one on record (a clock set back) leaves the record and the streak alone.
+    if (daily.day === null || day >= daily.day) daily = { ...daily, day, best: daily.day === day ? Math.max(daily.best, summary.coins) : summary.coins }
+    if (summary.coins >= summary.daily.target && !dailySettled(daily, day)) {
       const streak = daily.lastDone === previousDay(day) ? daily.streak + 1 : 1
       daily = { ...daily, lastDone: day, streak }
       dailyBonus = dailyReward(streak)

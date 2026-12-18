@@ -9,6 +9,7 @@ import {
   buyTrail,
   buyUpgrade,
   completedOn,
+  dailySettled,
   doubleRunCoins,
   followAssist,
   missionValue,
@@ -259,7 +260,7 @@ function goTitle(): void {
   show(
     titleScreen(
       progress,
-      { dailyOpen: dailyOpen(), dailyDoneToday: progress.daily.lastDone === today.day, saveFailed },
+      { dailyOpen: dailyOpen(), dailyDoneToday: dailySettled(progress.daily, today.day), saveFailed },
       {
         play: () => startRun(null),
         shop: () => openShop('upgrades', goTitle),

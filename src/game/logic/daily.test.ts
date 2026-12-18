@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyRun, defaultProgress, runSetupFor, type RunSummary } from './progress.ts'
+import { applyRun, dailySettled, defaultProgress, runSetupFor, type RunSummary } from './progress.ts'
 import { DAILY_REWARD, dailyChallenge, dailyReward, dayKey, previousDay } from './daily.ts'
 
 test('the daily seed is the same for the same day and differs between days', () => {
@@ -56,6 +56,19 @@ test('reaching the target pays once per day and builds a streak', () => {
   assert.equal(day2.bonus, dailyReward(2))
   const gap = applyRun(day2.progress, dailyRun('2026-12-22', 500))
   assert.equal(gap.progress.daily.streak, 1, 'a missed day restarts the streak')
+})
+
+test('a claim dated before the last claimed day pays nothing (clock set back, then restored)', () => {
+  const today = applyRun(defaultProgress(), dailyRun('2026-12-18', 500)).progress
+  const rolledBack = applyRun(today, dailyRun('2026-12-17', 500))
+  assert.equal(rolledBack.dailyDone, false)
+  assert.equal(rolledBack.bonus, 0)
+  assert.deepEqual(rolledBack.progress.daily, today.daily, 'the record and the streak stay on the later day')
+  const restored = applyRun(rolledBack.progress, dailyRun('2026-12-18', 700))
+  assert.equal(restored.dailyDone, false, 'the restored day was already paid')
+  assert.equal(restored.progress.daily.best, 700)
+  assert.equal(dailySettled(today.daily, '2026-12-17'), true)
+  assert.equal(dailySettled(today.daily, '2026-12-19'), false)
 })
 
 test('a daily run below target records the best but pays no bonus', () => {

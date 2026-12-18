@@ -18,6 +18,7 @@ import {
 import { dailyReward, previousDay, type DailyChallenge } from '../game/logic/daily.ts'
 import {
   completedOn,
+  dailySettled,
   isLakeUnlocked,
   lakeScore,
   lakeStars,
@@ -498,7 +499,7 @@ export function albumScreen(progress: Progress, close: () => void): HTMLElement 
 
 export function dailyScreen(progress: Progress, challenge: DailyChallenge, msToNext: number, actions: { play: () => void; close: () => void }): HTMLElement {
   const today = progress.daily
-  const done = today.lastDone === challenge.day
+  const done = dailySettled(today, challenge.day)
   const best = today.day === challenge.day ? today.best : 0
   const hours = Math.floor(msToNext / 3_600_000)
   const minutes = Math.floor((msToNext % 3_600_000) / 60_000)
