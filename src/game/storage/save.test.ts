@@ -42,6 +42,38 @@ test('a save that cannot be parsed or migrated starts fresh and is kept as a bac
   assert.equal(store.get(BACKUP_KEY), '{"version":4,"coins":', 'the next save leaves the backup alone')
 })
 
+test('a save with an unknown or newer version is backed up before the fresh start', () => {
+  const future = '{"version":6,"coins":900,"lakes":["pond","fjord"]}'
+  const store = installStorage({ [KEY]: future })
+  assert.deepEqual(loadProgress(), defaultProgress())
+  assert.equal(store.get(BACKUP_KEY), future)
+
+  // The fresh game saves a default save; neither that save nor the next load touches the backup.
+  assert.equal(saveProgress(defaultProgress()), true)
+  assert.notEqual(store.get(KEY), future)
+  assert.deepEqual(loadProgress(), defaultProgress())
+  assert.equal(store.get(BACKUP_KEY), future, 'a default save never replaces the backup')
+
+  // A later unreadable save does not replace the first backup either.
+  store.set(KEY, '{"version":"x"}')
+  assert.deepEqual(loadProgress(), defaultProgress())
+  assert.equal(store.get(BACKUP_KEY), future)
+})
+
+test('a save without a version or that is not an object is backed up', () => {
+  for (const text of ['{"coins":5}', 'null', '"text"', '[1,2]']) {
+    const store = installStorage({ [KEY]: text })
+    assert.deepEqual(loadProgress(), defaultProgress())
+    assert.equal(store.get(BACKUP_KEY), text)
+  }
+})
+
+test('a known version loads without writing a backup', () => {
+  const store = installStorage({ [KEY]: JSON.stringify({ ...defaultProgress(), coins: 5 }) })
+  assert.equal(loadProgress().coins, 5)
+  assert.equal(store.has(BACKUP_KEY), false)
+})
+
 test('a valid save round-trips', () => {
   installStorage()
   const progress = { ...defaultProgress(), coins: 77 }

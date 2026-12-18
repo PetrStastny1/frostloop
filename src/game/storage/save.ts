@@ -1,7 +1,11 @@
-import { migrate, defaultProgress, type Progress } from '../logic/progress.ts'
+import { isKnownSave, migrate, defaultProgress, type Progress } from '../logic/progress.ts'
 
 const KEY = 'smycka.progress.v1'
-/** The last save this build could not read, kept before the next save replaces it. */
+/**
+ * The first save this build could not read (unparseable, failed migration, or an unknown or newer version), kept
+ * before the next save replaces it. Only a save the player actually had is written here, never a default save,
+ * and an existing backup is never overwritten.
+ */
 export const BACKUP_KEY = 'smycka.progress.backup'
 
 /** localStorage can throw in private mode, sandboxed iframes or when full; the game then runs without saving. */
@@ -44,17 +48,34 @@ function readText(key: string): string | null {
   }
 }
 
+/** Keeps the original text of an unreadable save, unless an earlier backup is already there. */
+function backUp(text: string): void {
+  if (readText(BACKUP_KEY) === null) writeText(BACKUP_KEY, text)
+}
+
 /**
- * Never stops startup: a save that cannot be parsed or migrated starts a fresh game and the original text is
- * kept under BACKUP_KEY. `upgrade` is the migration; tests pass a failing one to exercise the guard.
+ * Never stops startup: a save that cannot be parsed or migrated, or whose version this build does not know
+ * (for example one written by a newer build), starts a fresh game and the original text is kept under
+ * BACKUP_KEY. `upgrade` is the migration; tests pass a failing one to exercise the guard.
  */
 export function loadProgress(upgrade: (raw: unknown) => Progress = migrate): Progress {
   const text = readText(KEY)
   if (!text) return defaultProgress()
+  let raw: unknown
   try {
-    return upgrade(JSON.parse(text))
+    raw = JSON.parse(text)
   } catch {
-    if (readText(BACKUP_KEY) === null) writeText(BACKUP_KEY, text)
+    backUp(text)
+    return defaultProgress()
+  }
+  if (!isKnownSave(raw)) {
+    backUp(text)
+    return defaultProgress()
+  }
+  try {
+    return upgrade(raw)
+  } catch {
+    backUp(text)
     return defaultProgress()
   }
 }

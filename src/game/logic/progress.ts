@@ -479,11 +479,18 @@ function historicalUnlocks(saved: SavedFields, version: number, progress: Progre
  * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Every lake a save had open
  * stays open; from version 5 the open lakes are stored, before that they come from the rules of the time.
  */
+/** Save versions this build can read; anything else (a newer build's save, a foreign value) starts fresh. */
+export const SAVE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5]
+
+/** True when `raw` is a save object whose version `migrate` understands. */
+export function isKnownSave(raw: unknown): raw is Record<string, unknown> & { version: 1 | 2 | 3 | 4 | 5 } {
+  return isRecord(raw) && typeof raw.version === 'number' && SAVE_VERSIONS.includes(raw.version)
+}
+
 export function migrate(raw: unknown): Progress {
   const base = defaultProgress()
-  if (!isRecord(raw)) return base
+  if (!isKnownSave(raw)) return base
   const version = raw.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) return base
   const outfits = strings(raw.outfits).filter((o): o is OutfitId => o !== 'classic' && OUTFITS.some((x) => x.id === o))
   const trails = strings(raw.trails).filter((t): t is TrailId => t !== 'frost' && TRAILS.some((x) => x.id === t))
   const progress: Progress = {
