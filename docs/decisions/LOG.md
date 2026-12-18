@@ -31,3 +31,17 @@ Formát: datum · otázka · rozhodnutí · důvod · stav.
 22. **Jezera se liší na první pohled:** rybník tyrkysové poledne se sněhem a rákosím, hory fialový soumrak s odrazy štítů a balvany, fjord noc s polární září a hvězdami. Na malých obrazovkách (měřítko < 0,9) se poklady a bruslař kreslí 1,3× větší; logické poloměry se nemění. · platí
 23. **Hudba přes Web Audio** (84 BPM, Am9–Fmaj7–C–G, pad, basa, arpeggio, při sérii ×2+ vyšší vrstva). Vypínač na úvodní obrazovce a v Nastavení (`settings.music`), při skryté stránce se zvuk pozastaví. · platí
 24. **Výsledky blokují tlačítka 0,7 s** proti ťuknutí, které dobíhá z jízdy. · platí
+
+## 2026-12-18 – plná verze v1 (`release/v1`)
+
+25. **Role bez subagentů.** V tomto běhu nebyl k dispozici nástroj na spouštění subagentů. Projektový manažer proto dělal vývoj, review, QA, vizuální kontrolu i kritiku sám jako oddělené průchody s vlastními zápisy v `docs/review/`. Nezávislost kontrol je tím omezená; před odesláním na portál doporučuji nezávislého kritika (skill portal-submit). · otevřené
+26. **8 jezer místo 6** (koncept počítal s 8): rybník, hory (praskliny), borové jezero (závěje, jantar), fjord (ryby, kámen), ledovec (vítr), kanál (díry, puky), polární záře (plovoucí koule), kráter (vše). Každé jiná barva světel a břeh. · k potvrzení
+27. **3 mise na jezero, 2 odemknou další**, každá mise dává mince, všechny tři na vybraných jezerech oblek. Poslední cíl („všechna jezera“) vede dál do alba, denního jezera a obleků, žádná mise není „skoro nesplnitelná“ (nejtěžší má u slušného hráče 3–15 % na jízdu a je třetí, nepovinná). · k doladění daty z portálu
+28. **Ekonomika** laděná simulací se zpožděním reakce: slušný hráč 23 min, pomalý 38 min do konce jezer (`docs/game/SIM.txt`). Základní čepel 650 (kritika bod 5), aby smyčka kolem dvojčat šla bez vylepšení. Díry a puky ztlumené, protože v simulaci přetrhávaly stopu 10× za jízdu. · k doladění daty
+29. **Praskliny jako rozhodnutí:** část prasklin vzniká 66–76 jednotek od středu nového shluku (vně nejmenšího kruhu) a zmizí se shlukem; během kreslení smyčky prasklina uvnitř bliká červeně, poklady uvnitř dostanou zlatý kroužek. · platí
+30. **Denní jezero** podle UTC dne, z odemčených jezer, se zvláštností; odměna 40 + 10/den série (max 7). Bez backendu, stejné pro hráče se stejnými odemčenými jezery. · platí
+31. **Album 24 relikvií**, ikony Lucide (ISC) v zamrzlé kostce; jedna relikvie za jízdu od 3. jízdy. · platí
+32. **Debug panel a lokální instrumentace odstraněny** (požadavek portálu „žádný debug kód“). Test se 7 lidmi z prototypu se tím ruší; Petr rozhodování delegoval, data přinese Basic Launch. · k potvrzení
+33. **Výkon:** led je samostatný canvas pozicovaný CSS (škrábance se kreslí přímo do něj), otřes obrazovky je CSS transformace, poklady a zóny jsou předkreslené sprity, HUD zapisuje do DOM jen při změně, rozlišení se samo sníží (1 → 0,8 → 0,65 → 0,5 násobek DPR), když průměr snímků klesne pod 55 fps. Měření `tools/capture/perf.ts` (Chrome headless, kráter, telefon 390×844 DPR 2): bez zpomalení 60 fps, při 4× zpomalení CPU 58 fps ustáleně. · platí
+34. **CrazyGames SDK se načítá dynamicky jen v buildu `VITE_PLATFORM=crazygames`**; lokální/preview build nedělá žádný externí požadavek. Basic Launch build je bez reklam (`VITE_CG_LAUNCH` nenastaveno), Full přidá odměnu „dvojnásobek mincí“ a midgame. · platí
+35. **HUD pilulky během jízdy bez živého rozmazání** (backdrop-filter se nad měnícím se ledem počítá každý snímek); na úvodu a v panelech rozmazání zůstává podle bible. · platí

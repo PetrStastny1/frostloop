@@ -1,21 +1,29 @@
-# Plán prototypu – Frostloop (Smyčka)
+# Plán v1 – Frostloop
 
-Cíl: do 3 dnů ověřit, jestli jádro (smyčka ze stopy kolem pokladů, ovládání jedním tlačítkem) baví, a souběžně připravit bránu vzhledu. Podklad: `/home/claude/research/arkady.md`, sekce 3 a 6.
+Cíl: plná první verze pro CrazyGames Basic Launch (zadání ředitele 18. 12. 2026), větev `release/v1` z `proto/critic-fixes`. Repozitář jen lokální, bez pushe a nasazení.
 
-Malý projekt (jedna oblast), řízený jako série balíčků bez worktree:
+## Akceptační kritéria celku
+1. Polar Night na všech obrazovkách (úvod, jezera, výsledky, vylepšení, album, denní, nastavení), telefon na výšku i na šířku, desktop.
+2. 8 odlišných jezer s vlastním nebezpečím/pokladem, 3 mise na jezero, 2 odemknou další.
+3. Ekonomika podle simulace: první vylepšení do 2–3 jízd, všechna jezera 30–60 min, žádný únik výdělku.
+4. Denní jezero se sérií, album 24 relikvií, vylepšení a obleky.
+5. Hudba a efekty, vypínače, ztlumení podle portálu a během reklamy.
+6. Dvě poloviny (výchozí), jedno tlačítko, klávesnice; pauza Esc/P.
+7. Ukládání s try/catch, migrace v1 → v2, hlášení „neukládá se“.
+8. EN výchozí, CS podle jazyka portálu/prohlížeče.
+9. CrazyGames adaptér (Basic bez reklam; Full s odměnou a midgame) + lokální adaptér, SDK volání jen v `src/platform`.
+10. Build s relativními cestami, malé úvodní stažení (< 1 MB).
+11. 60 fps na běžném telefonu, ≥ 50 fps při 4× zpomalení CPU; omezení pohybu.
+12. Testy: unit (smyčka, tolerance, ekonomika, denní seed, migrace), e2e (první minuta telefon i desktop, bez chyb v konzoli).
+13. Kritik „hratelná verze“ a „kontrola před odesláním“ bez blockerů; obálky, videa, srovnání, texty a balíček v `submission/` (neodesílat).
 
-1. Logika (`src/game/logic/`): geometrie, simulace jízdy s pevným krokem, jezera, vylepšení, mise, autopilot. Unit testy včetně determinismu 60/144 Hz.
-2. Kreslení a pocit (`src/game/render/`, `src/game/feedback/`).
-3. Obrazovky a HUD (`src/ui/`, `src/app/`), ukládání, instrumentace.
-4. Kontrola ovládání (`tools/control-check.ts`).
-5. Design: 3 směry v `docs/design/variants/`, kontaktní archy.
-6. Sebekritika hratelné verze.
-
-## Akceptační kritéria prototypu
-1. Jízda se ovládá jedním tlačítkem (myš, mezerník, dotyk); dvě poloviny jako volba.
-2. Uzavřená smyčka sebere vše uvnitř, násobič 1–2 ×1, 3–5 ×2, 6–9 ×3, 10+ ×5.
-3. Prasklina uvnitř smyčky propadne led a obsah zmizí; koule přetrhne otevřenou stopu; náraz do koule = pád 1,5 s.
-4. 3 jezera s odemykáním přes mise, 3 vylepšení za mince, uložený postup.
-5. Šťáva při smyčce, přetržení a propadnutí; otřes roste s násobičem.
-6. `?debug=1` ukáže počet jízd a čas sezení z `localStorage`.
-7. `dist/` funguje s relativními cestami.
+## Postup (jeden agent, balíčky za sebou)
+V tomto běhu nešlo spouštět subagenty, role vývojáře, revieweru, QA, designéra a kritika dělal jeden agent jako oddělené průchody (LOG č. 25). Balíčky šly za sebou přímo do `release/v1` (bez worktree), každý s vlastním commitem a kontrolami:
+1. Logika a obsah (jezera, mise, album, obleky, denní, ukládání v2) + unit testy + simulace ekonomiky.
+2. Platforma (lokální + CrazyGames).
+3. Vykreslení Polar Night (jezera, sprity, náhled smyčky, dvojčata, vítr, zóny).
+4. UI a texty (všechny obrazovky, EN/CS), CSS.
+5. E2E testy.
+6. Výkon (vrstva ledu, sprity, adaptivní rozlišení).
+7. Kontroly (review, QA, vizuální, kritik), opravy.
+8. Obálky, videa, texty, balíček.
