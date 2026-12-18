@@ -171,6 +171,7 @@ function fitView(state: RunState): View {
   const step = RESOLUTION_STEPS[resolutionStep]
   const deviceRatio = Math.min(2, devicePixelRatio || 1)
   const title = mode === 'title'
+  const touch = touchLayout()
   // The title's attract run is a soft backdrop under the menu: it is drawn at reduced resolution.
   const dpr = title ? TITLE_RESOLUTION * step : deviceRatio * step
   const worldRatio = (title ? 1 : Math.min(WORLD_RATIO_CAP, deviceRatio)) * step
@@ -179,9 +180,10 @@ function fitView(state: RunState): View {
     screen: screenSize,
     lake: { width: state.setup.width, height: state.setup.height },
     // The title shows sky and shore round the whole lake; a run frames the lake under the HUD.
-    band: title ? { top: innerHeight * 0.14, bottom: innerHeight * 0.06, side: -10 } : { top: hudTopInset() + 2, bottom: 10, side: 6 },
+    // On touch the far shore starts under the mission chip, which shares the top edge with the hint.
+    band: title ? { top: innerHeight * 0.14, bottom: innerHeight * 0.06, side: -10 } : { top: hudTopInset() + (touch ? 46 : 2), bottom: 10, side: 6 },
     fov: CAMERA_FOV,
-    whole: title || !touchLayout(),
+    whole: title || !touch,
     align: title ? 'centre' : 'bottom',
   })
   canvas.width = Math.round(innerWidth * dpr)
