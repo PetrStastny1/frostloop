@@ -50,6 +50,7 @@ import type { Fx } from '../render/fx.ts'
 import { relicGlyphImage } from '../render/glyphs.ts'
 import { CAMERA_PITCH, type Projection } from '../view/camera.ts'
 import { LAKE_LOOKS, type LakeLook } from './looks.ts'
+import { paintedGeometry, type PaintedPart } from './painted.ts'
 import { SkaterModel } from './skater.ts'
 import { paintAcross, paintCoinFace, paintCrack, paintGlyph, paintIce, paintSky, paintSnow, paintSoftDot, paintZone, seeded } from './textures.ts'
 
@@ -83,6 +84,7 @@ const tmpQuat2 = new Quaternion()
 const tmpPos = new Vector3()
 const tmpScale = new Vector3()
 const tmpColor = new Color()
+const STRIPE_INK = new Color('#123a8c')
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Y = new Vector3(0, 1, 0)
 
@@ -143,8 +145,16 @@ class Ribbon {
       this.alphas[i * 8 + 7] = alpha
     }
     this.geometry.setDrawRange(0, Math.max(0, n - 1) * 6)
-    ;(this.geometry.getAttribute('position') as BufferAttribute).needsUpdate = true
-    ;(this.geometry.getAttribute('color') as BufferAttribute).needsUpdate = true
+    // Upload only the part of the buffers the trail uses this frame.
+    for (const [name, size] of [
+      ['position', 6],
+      ['color', 8],
+    ] as const) {
+      const attribute = this.geometry.getAttribute(name) as BufferAttribute
+      attribute.clearUpdateRanges()
+      attribute.addUpdateRange(0, n * size)
+      attribute.needsUpdate = true
+    }
   }
 
   dispose(): void {
@@ -179,6 +189,7 @@ class Decals {
 
   end(): void {
     this.mesh.count = this.count
+    this.mesh.visible = this.count > 0
     this.mesh.instanceMatrix.needsUpdate = true
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
@@ -207,6 +218,7 @@ class Solids {
 
   end(): void {
     this.mesh.count = this.count
+    this.mesh.visible = this.count > 0
     this.mesh.instanceMatrix.needsUpdate = true
   }
 }
@@ -266,7 +278,7 @@ export class LakeWorld {
   private originZ = 0
   private readonly softDot = texture(paintSoftDot(), false)
   private readonly skater = new SkaterModel()
-  private readonly trailLayers: { ribbon: Ribbon; material: MeshBasicMaterial; tint: 'trail' | 'fixed' }[]
+  private readonly trailLayers: { ribbon: Ribbon; material: MeshBasicMaterial; tint: 'glow' | 'stripe' | 'fixed' }[]
   private readonly glows: Decals
   private readonly shadows: Decals
   private readonly rings: Decals
@@ -285,6 +297,7 @@ export class LakeWorld {
   private readonly cracks = new Map<number, CrackDecal>()
   private readonly zones = new Map<number, Group>()
   private readonly flashes = new Map<object, FlashMesh>()
+  private readonly spareFlashes: FlashMesh[] = []
   private readonly flakes: Points
   private readonly flakeSeeds: Float32Array
   private readonly rolls = new Map<number, { angle: number; x: number; y: number }>()
@@ -303,14 +316,13 @@ export class LakeWorld {
     const ribbonMaterial = (colour: string, opacity: number, additive: boolean) =>
       new MeshBasicMaterial({ color: colour, map: across, transparent: true, opacity, vertexColors: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending, side: DoubleSide })
     this.trailLayers = [
-      // A dark bed keeps a pale trail readable on bright ice; the wide additive layer is the bloom-like halo.
-      { width: 20, lift: 0.6, material: ribbonMaterial('#0a2a5e', 0.55, false), tint: 'fixed' as const },
-      { width: 46, lift: 0.8, material: ribbonMaterial('#ffffff', 0.55, true), tint: 'trail' as const },
-      { width: 11, lift: 1, material: ribbonMaterial('#ffffff', 1, false), tint: 'trail' as const },
+      // The wide additive layer is the bloom-like halo round a solid colour stripe and a white core.
+      { width: 46, lift: 0.8, material: ribbonMaterial('#ffffff', 0.55, true), tint: 'glow' as const },
+      { width: 13, lift: 1, material: ribbonMaterial('#ffffff', 1, false), tint: 'stripe' as const },
       { width: 3.6, lift: 1.2, material: ribbonMaterial('#ffffff', 1, false), tint: 'fixed' as const },
-    ].map((layer) => {
+    ].map((layer, order) => {
       const ribbon = new Ribbon(layer.material, layer.width, layer.lift)
-      ribbon.mesh.renderOrder = 2
+      ribbon.mesh.renderOrder = 2 + order * 0.1
       this.scene.add(ribbon.mesh)
       return { ribbon, material: layer.material, tint: layer.tint }
     })
@@ -326,9 +338,11 @@ export class LakeWorld {
     this.glows.mesh.setColorAt(0, tmpColor.set('#ffffff'))
 
     const coinFace = texture(paintCoinFace())
-    const coinSide = new MeshLambertMaterial({ color: '#f0a52a', emissive: '#8a4a00', emissiveIntensity: 0.35 })
     const coinCap = new MeshLambertMaterial({ map: coinFace, emissive: '#ffb000', emissiveIntensity: 0.22 })
-    this.coins = new Solids(new CylinderGeometry(1, 1, 0.26, 22), [coinSide, coinCap, coinCap], MAX_ITEMS)
+    // One material for rim and faces: a single draw call for every coin on the lake.
+    const coinGeometry = new CylinderGeometry(1, 1, 0.26, 22)
+    coinGeometry.clearGroups()
+    this.coins = new Solids(coinGeometry, coinCap, MAX_ITEMS)
     this.gems = new Solids(new OctahedronGeometry(1, 0), new MeshLambertMaterial({ color: '#6fdcff', emissive: '#1c7fe0', emissiveIntensity: 0.55, flatShading: true }), 32)
     this.ambers = new Solids(new DodecahedronGeometry(1, 0), new MeshLambertMaterial({ color: '#ffb347', emissive: '#c2560a', emissiveIntensity: 0.55, flatShading: true }), 32)
     this.orbs = new Solids(new IcosahedronGeometry(1, 2), new MeshLambertMaterial({ color: '#d6c8ff', emissive: '#8a5cff', emissiveIntensity: 0.85 }), 8)
@@ -399,6 +413,15 @@ export class LakeWorld {
     this.hemi.groundColor.set(this.look.ambientGround)
     this.sun.color.set(this.look.sun)
     this.renderer.setClearColor(this.look.snow)
+    if (this.spareFlashes.length === 0 && this.flashes.size === 0) {
+      // Compile the loop flash shader now rather than at the first loop of the run.
+      const warm = this.flashMesh()
+      warm.mesh.geometry = new PlaneGeometry(1, 1)
+      const scene = new Scene()
+      scene.add(this.hemi.clone(), warm.mesh)
+      this.renderer.compile(scene, this.camera)
+      this.spareFlashes.push(warm)
+    }
     this.stones.mesh.material = new MeshLambertMaterial({ color: this.look.rock, flatShading: true })
     document.body.style.background = this.look.outside
   }
@@ -440,7 +463,9 @@ export class LakeWorld {
     const colour = streak >= 4 ? options.trail[2] : streak >= 2 ? options.trail[1] : options.trail[0]
     const fade = (u: number) => 0.2 + 0.8 * Math.pow(u, 0.7)
     for (const layer of this.trailLayers) {
-      if (layer.tint === 'trail') layer.material.color.set(colour)
+      // The stripe is the trail colour deepened towards ink blue, so even a pale trail reads on pale ice.
+      if (layer.tint === 'glow') layer.material.color.set(colour)
+      else if (layer.tint === 'stripe') layer.material.color.set(colour).lerp(STRIPE_INK, 0.5)
       layer.ribbon.update(points.length > 1 ? points : [], this.originX, this.originZ, fade)
     }
   }
@@ -659,6 +684,31 @@ export class LakeWorld {
     this.shadows.add(x + 4, z + 6, 0.3, 58 * size, undefined, 0.8)
   }
 
+  /** Loop flashes reuse their meshes and materials, so closing a loop never compiles a shader mid-run. */
+  private flashMesh(): FlashMesh {
+    const spare = this.spareFlashes.pop()
+    if (spare) return spare
+    const material = new ShaderMaterial({
+      vertexShader: SHIMMER_VERTEX,
+      fragmentShader: SHIMMER_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uCentre: { value: new Vector2() },
+        uReach: { value: 30 },
+        uAge: { value: 0 },
+        uStrength: { value: 1 },
+        uColour: { value: new Color() },
+        uWave: { value: new Color() },
+      },
+    })
+    const mesh = new Mesh(new BufferGeometry(), material)
+    mesh.position.y = 0.5
+    mesh.renderOrder = 1
+    mesh.frustumCulled = false
+    return { mesh, material }
+  }
+
   private drawFlashes(fx: Fx): void {
     const live = new Set<object>()
     for (const flash of fx.flashes) {
@@ -675,39 +725,26 @@ export class LakeWorld {
         cz /= flash.polygon.length
         const reach = Math.max(...flash.polygon.map((p) => Math.hypot(p.x - this.originX - cx, p.y - this.originZ - cz)))
         const shape = new Shape(flash.polygon.map((p) => new Vector2(p.x - this.originX, -(p.y - this.originZ))))
-        const geometry = new ShapeGeometry(shape).rotateX(-Math.PI / 2)
+        entry = this.flashMesh()
+        entry.mesh.geometry.dispose()
+        entry.mesh.geometry = new ShapeGeometry(shape).rotateX(-Math.PI / 2)
         const tone = flash.tone
-        const material = new ShaderMaterial({
-          vertexShader: SHIMMER_VERTEX,
-          fragmentShader: SHIMMER_FRAGMENT,
-          transparent: true,
-          depthWrite: false,
-          blending: NormalBlending,
-          uniforms: {
-            uCentre: { value: new Vector2(cx, cz) },
-            uReach: { value: Math.max(30, reach) },
-            uAge: { value: 0 },
-            uStrength: { value: tone === 'gold' ? (fx.reduceFlash ? 0.4 : 1) : tone === 'water' ? 0.9 : 0.5 },
-            uColour: { value: new Color(tone === 'gold' ? '#ffcf3a' : tone === 'water' ? '#0b2a52' : '#9fe4ff') },
-            uWave: { value: new Color(tone === 'water' ? '#3a7cc0' : '#f2fdff') },
-          },
-        })
-        const mesh = new Mesh(geometry, material)
-        mesh.position.y = 0.5
-        mesh.renderOrder = 1
-        mesh.frustumCulled = false
-        entry = { mesh, material }
+        const u = entry.material.uniforms
+        u.uCentre.value.set(cx, cz)
+        u.uReach.value = Math.max(30, reach)
+        u.uStrength.value = tone === 'gold' ? (fx.reduceFlash ? 0.4 : 1) : tone === 'water' ? 0.9 : 0.5
+        u.uColour.value.set(tone === 'gold' ? '#ffcf3a' : tone === 'water' ? '#0b2a52' : '#9fe4ff')
+        u.uWave.value.set(tone === 'water' ? '#3a7cc0' : '#f2fdff')
         this.flashes.set(flash, entry)
-        this.scene.add(mesh)
+        this.scene.add(entry.mesh)
       }
       entry.material.uniforms.uAge.value = 1 - flash.life / flash.max
     }
     for (const [flash, entry] of this.flashes) {
       if (live.has(flash)) continue
       this.scene.remove(entry.mesh)
-      entry.mesh.geometry.dispose()
-      entry.material.dispose()
       this.flashes.delete(flash)
+      this.spareFlashes.push(entry)
     }
   }
 
@@ -846,24 +883,26 @@ function buildLake(id: LakeId, look: LakeLook, width: number, height: number): G
     })
     group.add(mesh)
   }
-  const pines = (count: number, near: number, far: number, colour: string, scale: number, at = spots(count, near, far)) => {
-    const cone = new ConeGeometry(1, 1, 7)
-    const sizeOf = (r: number) => (34 + r * 30) * scale
-    for (const [rad, h, y] of [
-      [0.42, 0.55, 0.42],
-      [0.34, 0.48, 0.74],
-      [0.24, 0.42, 1.0],
-    ] as const) add(cone, colour, at, ([x, z, r]) => [x, y * sizeOf(r), z, rad * sizeOf(r), h * sizeOf(r), rad * sizeOf(r)])
-    add(cone, '#ffffff', at, ([x, z, r]) => [x, 1.18 * sizeOf(r), z, 0.12 * sizeOf(r), 0.2 * sizeOf(r), 0.12 * sizeOf(r)])
-    add(new CylinderGeometry(1, 1.15, 1, 6), '#7a4f3a', at, ([x, z, r]) => [x, 0.12 * sizeOf(r), z, 0.06 * sizeOf(r), 0.25 * sizeOf(r), 0.06 * sizeOf(r)])
+  const pine = paintedGeometry([
+    { geometry: new ConeGeometry(0.42, 0.55, 7), colour: look.pine, at: [0, 0.42, 0] },
+    { geometry: new ConeGeometry(0.34, 0.48, 7), colour: look.pine, at: [0, 0.74, 0] },
+    { geometry: new ConeGeometry(0.24, 0.42, 7), colour: look.pine, at: [0, 1, 0] },
+    { geometry: new ConeGeometry(0.12, 0.2, 7), colour: '#ffffff', at: [0, 1.18, 0] },
+    { geometry: new CylinderGeometry(0.06, 0.07, 0.25, 6), colour: '#7a4f3a', at: [0, 0.12, 0] },
+  ])
+  const pineMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true })
+  const pines = (scale: number, at: [number, number, number][]) => {
+    const mesh = new InstancedMesh(pine, pineMaterial, at.length)
+    at.forEach(([x, z, r], i) => mesh.setMatrixAt(i, tmpMatrix.compose(tmpPos.set(x, 0, z), tmpQuat.setFromAxisAngle(AXIS_Y, r * 6), tmpScale.setScalar((34 + r * 30) * scale))))
+    group.add(mesh)
   }
   // The near shore fills the thumb's corner of a phone: far enough out that nothing rises over the ice.
   const nearShore = (count: number): [number, number, number][] =>
     Array.from({ length: count }, () => [(rand() - 0.5) * (width + 300), hh + 95 + rand() * 260, rand()] as [number, number, number])
   for (const decor of look.decor) {
     if (decor === 'pines') {
-      pines(look.decor[0] === 'pines' ? 60 : 30, 40, 220, look.pine, 1.6)
-      pines(14, 0, 0, look.pine, 0.95, nearShore(14))
+      pines(1.6, spots(look.decor[0] === 'pines' ? 60 : 30, 40, 220))
+      pines(0.95, nearShore(14))
     }
     if (decor === 'rocks') add(new DodecahedronGeometry(1, 0), look.rock, [...spots(26, 30, 160), ...nearShore(10)], ([x, z, r]) => [x, 4, z, 14 + r * 26, 10 + r * 22, 14 + r * 20])
     if (decor === 'iceblocks') add(new BoxGeometry(1, 1, 1), '#bfeeff', spots(24, 30, 160), ([x, z, r]) => [x, 10 + r * 10, z, 20 + r * 30, 20 + r * 30, 18 + r * 20], { emissive: '#3aa8e0' })
@@ -876,54 +915,34 @@ function buildLake(id: LakeId, look: LakeLook, width: number, height: number): G
   }
 
   // A cabin with lit windows and two snowmen on the near shore: the thumb's corner of a phone gets something to look at.
-  const cabin = new Group()
-  const walls = new Mesh(new BoxGeometry(90, 52, 64), new MeshLambertMaterial({ color: '#b0704a' }))
-  walls.position.y = 26
+  const props: PaintedPart[] = []
   const roofShape = new Shape()
   roofShape.moveTo(-56, 0)
   roofShape.lineTo(0, 40)
   roofShape.lineTo(56, 0)
-  const roof = new Mesh(new ExtrudeGeometry(roofShape, { depth: 76, bevelEnabled: false }), new MeshLambertMaterial({ color: '#ffffff' }))
-  roof.position.set(0, 50, -38)
-  const glow = new MeshBasicMaterial({ color: '#ffd27a' })
-  for (const wx of [-22, 22]) {
-    const window = new Mesh(new PlaneGeometry(16, 16), glow)
-    window.position.set(wx, 28, 32.5)
-    cabin.add(window)
-  }
-  cabin.add(walls, roof)
+  props.push(
+    { geometry: new BoxGeometry(90, 52, 64).translate(0, 26, 0), colour: '#b0704a' },
+    { geometry: new ExtrudeGeometry(roofShape, { depth: 76, bevelEnabled: false }).translate(0, 50, -38), colour: '#ffffff' },
+    { geometry: new BoxGeometry(16, 16, 1).translate(-22, 28, 32.5), colour: '#ffe08a' },
+    { geometry: new BoxGeometry(16, 16, 1).translate(22, 28, 32.5), colour: '#ffe08a' },
+  )
+  const cabin = new Mesh(paintedGeometry(props), new MeshLambertMaterial({ vertexColors: true, emissive: '#3a2a10', emissiveIntensity: 0.4 }))
   cabin.position.set(-hw * 0.45, 0, hh + 230)
   cabin.rotation.y = 0.35
   group.add(cabin)
-  const snowmen = [
+  const snowman = paintedGeometry([
+    { geometry: new SphereGeometry(22, 12, 9), colour: '#ffffff', at: [0, 18, 0] },
+    { geometry: new SphereGeometry(16, 12, 9), colour: '#ffffff', at: [0, 48, 0] },
+    { geometry: new SphereGeometry(11, 12, 9), colour: '#ffffff', at: [0, 72, 0] },
+    { geometry: new ConeGeometry(2.6, 12, 6), colour: '#ff8a2a', at: [0, 72, 15], rotate: [Math.PI / 2, 0, 0] },
+    { geometry: new TorusGeometry(12, 3.4, 6, 14), colour: look.accent, at: [0, 61, 0], rotate: [Math.PI / 2, 0, 0] },
+  ])
+  const snowmen = new InstancedMesh(snowman, new MeshLambertMaterial({ vertexColors: true }), 2)
+  ;[
     [hw * 0.5, hh + 150, 1],
     [hw * 0.15, hh + 330, 0.8],
-  ] as const
-  const snowMaterial = new MeshLambertMaterial({ color: '#ffffff' })
-  const carrot = new MeshLambertMaterial({ color: '#ff8a2a' })
-  for (const [x, z, k] of snowmen) {
-    const man = new Group()
-    for (const [r, y] of [
-      [22, 18],
-      [16, 48],
-      [11, 72],
-    ] as const) {
-      const ball = new Mesh(new SphereGeometry(r, 12, 9), snowMaterial)
-      ball.position.y = y
-      man.add(ball)
-    }
-    const nose = new Mesh(new ConeGeometry(2.6, 12, 6), carrot)
-    nose.rotation.x = Math.PI / 2
-    nose.position.set(0, 72, 15)
-    const scarf = new Mesh(new TorusGeometry(12, 3.4, 6, 14), new MeshLambertMaterial({ color: look.accent }))
-    scarf.rotation.x = Math.PI / 2
-    scarf.position.y = 61
-    man.add(nose, scarf)
-    man.scale.setScalar(k)
-    man.position.set(x, 0, z)
-    man.rotation.y = -0.4
-    group.add(man)
-  }
+  ].forEach(([x, z, k], i) => snowmen.setMatrixAt(i, tmpMatrix.compose(tmpPos.set(x, 0, z), tmpQuat.setFromAxisAngle(AXIS_Y, -0.4), tmpScale.setScalar(k))))
+  group.add(snowmen)
 
   // Low-poly hills and far pines on the horizon, then the twilight sky, all facing the camera.
   // Rotated to face the camera, so the painted sky and hills show undistorted above the far shore.
@@ -931,17 +950,19 @@ function buildLake(id: LakeId, look: LakeLook, width: number, height: number): G
   const upY = Math.cos(face)
   const upZ = Math.sin(face)
   const horizon = -hh - 260
-  look.hills.forEach((colour, layer) => {
+  const hillParts: PaintedPart[] = look.hills.map((colour, layer) => {
     const shape = new Shape()
     const span = width * 3.2
     shape.moveTo(-span / 2, 0)
     for (let x = -span / 2; x <= span / 2; x += 70 + rand() * 60) shape.lineTo(x, (layer === 0 ? 240 : 140) * (0.35 + rand() * 0.65))
     shape.lineTo(span / 2, 0)
-    const hills = new Mesh(new ShapeGeometry(shape), new MeshBasicMaterial({ color: colour }))
-    hills.position.set(0, -2, horizon + 90 * layer)
-    hills.rotation.x = face
-    group.add(hills)
+    // Both ranges in one mesh; the front one a little nearer and drawn over the back one.
+    return { geometry: new ShapeGeometry(shape), colour, at: [0, 0, layer * 2] as const }
   })
+  const hills = new Mesh(paintedGeometry(hillParts), new MeshBasicMaterial({ vertexColors: true }))
+  hills.position.set(0, -2, horizon)
+  hills.rotation.x = face
+  group.add(hills)
   const far = spots(40, 150, 300).filter(([, z]) => z < -hh - 140)
   const silhouette = new InstancedMesh(new ConeGeometry(1, 1, 5), new MeshBasicMaterial({ color: look.hills[0] }), far.length)
   far.forEach(([x, z, r], i) => silhouette.setMatrixAt(i, tmpMatrix.compose(tmpPos.set(x, 30 + r * 20, z), tmpQuat.identity(), tmpScale.set(18 + r * 10, 60 + r * 40, 18 + r * 10))))

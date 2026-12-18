@@ -813,7 +813,11 @@ let skatingSprayClock = 0
 let enclosed = new Set<number>()
 let drawnFrames = 0
 
+/** Dev server only: main-thread milliseconds this game spends per frame (logic, lake and overlay), for tools/capture/perf.ts. */
+const frameCost = { ms: 0, frames: 0 }
+
 function frame(now: number): void {
+  const began = performance.now()
   const realDt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
   if ((mode === 'run' || mode === 'title') && !manualClock) adaptResolution(realDt)
@@ -872,6 +876,10 @@ function frame(now: number): void {
     trail,
     itemScale: view.itemScale,
   })
+  if (import.meta.env.DEV) {
+    frameCost.ms += performance.now() - began
+    frameCost.frames++
+  }
   if (!manualClock) requestAnimationFrame(frame)
 }
 
@@ -891,7 +899,7 @@ async function boot(): Promise<void> {
   platform.onForcedMuteChange((muted) => sound.silence('portal', muted))
   goTitle()
   platform.loadingStop()
-  if (import.meta.env.DEV) Object.assign(window, { frostloop: { world, run: () => run, view: () => view } })
+  if (import.meta.env.DEV) Object.assign(window, { frostloop: { world, run: () => run, view: () => view, frameCost } })
   if (manualClock) Object.assign(window, { captureFrame: frame })
   else requestAnimationFrame(frame)
 }

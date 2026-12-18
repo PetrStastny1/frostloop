@@ -1,6 +1,6 @@
-import { BoxGeometry, BufferGeometry, CapsuleGeometry, Color, Float32BufferAttribute, Group, Matrix4, Mesh, MeshLambertMaterial, SphereGeometry, TorusGeometry, Euler, Quaternion, Vector3 } from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { BoxGeometry, BufferGeometry, CapsuleGeometry, Group, Mesh, MeshLambertMaterial, SphereGeometry, TorusGeometry } from 'three'
 import type { OutfitConfig } from '../logic/config.ts'
+import { paintedGeometry, type PaintedPart } from './painted.ts'
 
 /**
  * The skater: a low-poly figure from primitives (the 3D mock), merged into one mesh per moving part so the
@@ -9,48 +9,16 @@ import type { OutfitConfig } from '../logic/config.ts'
 
 type Paint = 'coat' | 'trousers' | 'hat' | 'scarf' | 'skin' | 'white' | 'blade' | 'eye' | 'cheek'
 
-interface Part {
-  geometry: BufferGeometry
+interface Part extends Omit<PaintedPart, 'colour'> {
   paint: Paint
-  at?: [number, number, number]
-  rotate?: [number, number, number]
-  scale?: [number, number, number]
 }
 
-function colours(outfit: OutfitConfig): Record<Paint, Color> {
-  return {
-    coat: new Color(outfit.coat[0]),
-    trousers: new Color(outfit.coat[1]),
-    hat: new Color(outfit.hat),
-    scarf: new Color(outfit.scarf),
-    skin: new Color('#f3c6a2'),
-    white: new Color('#ffffff'),
-    blade: new Color('#c8d4e4'),
-    eye: new Color('#1d2340'),
-    cheek: new Color('#ff9a8a'),
-  }
+function colours(outfit: OutfitConfig): Record<Paint, string> {
+  return { coat: outfit.coat[0], trousers: outfit.coat[1], hat: outfit.hat, scarf: outfit.scarf, skin: '#f3c6a2', white: '#ffffff', blade: '#c8d4e4', eye: '#1d2340', cheek: '#ff9a8a' }
 }
 
-function merge(parts: Part[], palette: Record<Paint, Color>): BufferGeometry {
-  const pieces = parts.map((part) => {
-    const g = part.geometry
-    const m = new Matrix4().compose(
-      new Vector3(...(part.at ?? [0, 0, 0])),
-      new Quaternion().setFromEuler(new Euler(...(part.rotate ?? [0, 0, 0]))),
-      new Vector3(...(part.scale ?? [1, 1, 1])),
-    )
-    g.applyMatrix4(m)
-    const c = palette[part.paint]
-    const count = g.getAttribute('position').count
-    const data = new Float32Array(count * 3)
-    for (let i = 0; i < count; i++) data.set([c.r, c.g, c.b], i * 3)
-    g.setAttribute('color', new Float32BufferAttribute(data, 3))
-    return g
-  })
-  const merged = mergeGeometries(pieces)
-  for (const piece of pieces) piece.dispose()
-  if (!merged) throw new Error('Skater parts do not merge')
-  return merged
+function merge(parts: Part[], palette: Record<Paint, string>): BufferGeometry {
+  return paintedGeometry(parts.map((part) => ({ ...part, colour: palette[part.paint] })))
 }
 
 const capsule = (r: number, len: number) => new CapsuleGeometry(r, len, 3, 8)
