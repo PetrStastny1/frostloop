@@ -512,7 +512,7 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
 export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
   return sheet(
     t('paused'),
-    'pause',
+    'pause-menu',
     head(t('paused'), resume),
     el('div', { class: 'row lead' }, button('btn btn-secondary', [t('quit')], quit, { 'data-testid': 'quit' }), button('btn btn-primary', [icon('play'), t('resume')], resume, { 'data-testid': 'resume' })),
   )

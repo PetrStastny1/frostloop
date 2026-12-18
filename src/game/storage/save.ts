@@ -22,8 +22,10 @@ export function readJson<T>(key: string): T | null {
 }
 
 export function writeJson(key: string, value: unknown): boolean {
+  const store = storage()
+  if (!store) return false
   try {
-    storage()?.setItem(key, JSON.stringify(value))
+    store.setItem(key, JSON.stringify(value))
     return true
   } catch {
     return false
