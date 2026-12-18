@@ -1,19 +1,17 @@
 # Stav – Frostloop v1
 
-Větev `release/v1` (z `proto/critic-fixes`), repozitář jen lokální `/home/claude/smycka`. Bez pushe a nasazení.
+Větev `release/v1`, repozitář jen lokální `/home/claude/smycka`. Bez pushe a nasazení. Souhrn `docs/plan/REPORT.md`.
 
 ## Hotovo
-- Logika plné verze: 8 jezer, 24 misí s odměnami, album, obleky, denní jezero, ukládání v2 s migrací (`src/game/logic`). Unit testy.
-- Ekonomika laděná `node tools/human-sim.ts` (výstup `docs/game/SIM.txt`).
-- Platforma: `src/platform` (lokální, CrazyGames Basic/Full).
-- Vzhled Polar Night: `src/game/render` (lakes.ts, sprites.ts, scene.ts), `src/styles/main.css`, obrazovky `src/ui/screens.ts`, texty EN/CS.
-- E2E `e2e/game.spec.ts` (6 testů).
-- Výkon: `node tools/capture/perf.ts <url> 4` → 58+ fps ustáleně.
+- Plná verze: 8 jezer, 24 misí, vylepšení 3×8, 8 obleků, album 24 relikvií, denní jezero se sérií, ukládání v2, EN/CS, Polar Night na všech obrazovkách, hudba a zvuky, CrazyGames adaptér (Basic/Full).
+- Ekonomika: `npm run sim` → `docs/game/SIM.txt`.
+- Výkon: 60 fps, 58 fps při 4× zpomalení (`node tools/capture/perf.ts <url> 4`).
+- Testy: 44 unit, 6 e2e, lint, typecheck, build – zelené.
+- Kritika a nálezy: `docs/review/CRITIC-v1.md` (verdikt NEODESÍLAT do nezávislé kontroly a testu SDK).
+- Balíček `submission/` (buildy, obálky, videa, compare.jpg, STORE.md). Náhled `dist/`. Ukázka `/mnt/user-data/outputs/frostloop-ukazka.jpg`.
 
-## Čeká (pořadí)
-1. Kontrolní průchody (review, QA, vizuální, kritik „hratelná verze“) → `docs/review/`.
-2. Obálky, videa, srovnání, texty → `submission/`.
-3. Kritik „kontrola před odesláním“, opravy, finální `dist/`, `REPORT.md`, ukázka `/mnt/user-data/outputs/frostloop-ukazka.jpg`.
-
-## Jak navázat
-`npm run dev`, nebo `npx vite build && npx vite preview --port 4173`. Snímky: `node tools/capture/shots.ts http://127.0.0.1:4173/ /tmp/out` (SHOTS=lakes pro všechna jezera).
+## Čeká
+1. Petr: potvrzení bodů „k potvrzení“ v LOG.md (název, jezera, ekonomika, zrušený test).
+2. Nezávislý `game-critic` „kontrola před odesláním“ + Codex review citlivých částí (ukládání, odměny).
+3. Test `submission/build-crazygames` v QA nástroji CrazyGames Developer Portalu.
+4. Odeslání jen přes `portal-submit` s Petrovým souhlasem.

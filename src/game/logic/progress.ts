@@ -236,7 +236,8 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
   const missionBonus = completed.reduce((sum, id) => sum + missionById(id).reward, 0)
   const newRelics = summary.relics.filter((r) => !progress.relics.includes(r))
   const previousBest = progress.bestByLake[summary.lake] ?? 0
-  const personalBest = !summary.daily && summary.coins > previousBest && progress.runsPlayed > 0
+  // Only a beaten earlier score counts; the first run on a lake is not a "record".
+  const personalBest = !summary.daily && previousBest > 0 && summary.coins > previousBest
 
   let daily = progress.daily
   let dailyBonus = 0

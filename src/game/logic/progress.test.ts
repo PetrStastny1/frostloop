@@ -114,7 +114,8 @@ test('rewarded double coins adds the run coins once more', () => {
 })
 
 test('a personal best is reported only when beaten', () => {
-  const first = applyRun({ ...defaultProgress(), runsPlayed: 1 }, summary)
+  assert.equal(applyRun(defaultProgress(), summary).personalBest, false, 'the first run on a lake sets the bar')
+  const first = applyRun({ ...defaultProgress(), runsPlayed: 1, bestByLake: { pond: 10 } }, summary)
   assert.equal(first.personalBest, true)
   assert.equal(applyRun({ ...first.progress, lake: 'pond' }, { ...summary, coins: 10 }).personalBest, false)
 })
