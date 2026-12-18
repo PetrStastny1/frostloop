@@ -1,26 +1,45 @@
-import { LAKES, UPGRADES, type LakeId, type MissionId, type UpgradeId } from '../game/logic/config.ts'
 import {
+  ALL_RELICS,
+  LAKES,
+  OUTFITS,
+  RELICS,
+  UPGRADES,
+  lakeMissions,
+  missionById,
+  type LakeId,
+  type MissionConfig,
+  type OutfitId,
+  type UpgradeId,
+} from '../game/logic/config.ts'
+import { dailyReward, previousDay, type DailyChallenge } from '../game/logic/daily.ts'
+import {
+  completedOn,
   isLakeUnlocked,
-  missionTarget,
+  missionValue,
+  nextUpgrade,
+  outfitAvailable,
   upgradeCost,
   type Progress,
   type RunOutcome,
   type RunSummary,
   type Settings,
 } from '../game/logic/progress.ts'
-import { t, type StringKey } from '../i18n/strings.ts'
+import { RELIC_GLYPHS } from '../game/render/glyphs.ts'
+import { LAKE_LOOKS } from '../game/render/lakes.ts'
+import { drawSkaterFigure } from '../game/render/scene.ts'
+import { formatNumber, t, type StringKey } from '../i18n/strings.ts'
 import { ICONS, type IconName } from './icons.ts'
 
-type Child = Node | string | null | false
+type Child = Node | string | null | false | undefined
 
-function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElement {
+export function el(tag: string, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElement {
   const node = document.createElement(tag)
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
   for (const child of children) if (child) node.append(child)
   return node
 }
 
-function icon(name: IconName): HTMLElement {
+export function icon(name: IconName): HTMLElement {
   const span = el('span', { class: 'icon', 'aria-hidden': 'true' })
   span.innerHTML = ICONS[name]
   return span
@@ -36,27 +55,77 @@ function closeButton(onClose: () => void): HTMLButtonElement {
   return button('icon-btn', [icon('x')], onClose, { 'aria-label': t('close'), 'data-testid': 'close' })
 }
 
-function coinDot(): HTMLElement {
+export function coinDot(): HTMLElement {
   return el('span', { class: 'coin-dot', 'aria-hidden': 'true' })
+}
+
+function coinPill(coins: number, testid: string): HTMLElement {
+  return el('span', { class: 'pill', 'data-testid': testid }, coinDot(), formatNumber(coins))
+}
+
+function lakeName(id: LakeId): string {
+  return t(`lake.${id}` as StringKey)
+}
+
+function upgradeName(id: UpgradeId): string {
+  return t(`upgrade.${id}` as StringKey)
+}
+
+export function missionText(m: MissionConfig): string {
+  const key = (m.kind === 'catch' ? `mission.catch.${m.item}` : `mission.${m.kind}`) as StringKey
+  return t(key, { n: m.target })
+}
+
+function sheet(label: string, testid: string, ...content: Child[]): HTMLElement {
+  return el('div', { class: 'scrim' }, el('div', { class: 'panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, 'data-testid': testid }, ...content))
+}
+
+function head(title: string, onClose: () => void, ...extra: Child[]): HTMLElement {
+  return el('div', { class: 'panel-head' }, el('h2', {}, title), ...extra, closeButton(onClose))
+}
+
+/** A dot per lake: gold when finished (2+ missions), ring for the current one, dim when locked. */
+function lakeTrack(progress: Progress): HTMLElement {
+  return el(
+    'div',
+    { class: 'track', 'aria-hidden': 'true' },
+    ...LAKES.map((lake) => {
+      const state = completedOn(progress, lake.id) >= 2 ? 'done' : isLakeUnlocked(progress, lake.id) ? 'open' : ''
+      return el('i', { class: `${state}${lake.id === progress.lake ? ' here' : ''}` })
+    }),
+  )
 }
 
 export interface TitleActions {
   play: () => void
   shop: () => void
   lakes: () => void
+  album: () => void
+  daily: () => void
   settings: () => void
   toggleMusic: () => void
 }
 
-export function titleScreen(progress: Progress, actions: TitleActions): HTMLElement {
-  const lakeName = t(`lake.${progress.lake}` as StringKey)
+export interface TitleInfo {
+  dailyOpen: boolean
+  dailyDoneToday: boolean
+  saveFailed: boolean
+}
+
+export function titleScreen(progress: Progress, info: TitleInfo, actions: TitleActions): HTMLElement {
+  const affordable = nextUpgrade(progress)
+  const canBuy = affordable !== null && affordable.cost <= progress.coins
+  const tile = (iconName: IconName, label: string, onClick: () => void, testid: string, badge = false, extra?: string) =>
+    button('tile', [icon(iconName), el('span', {}, label), extra ? el('small', {}, extra) : null, badge ? el('b', { class: 'badge', 'aria-hidden': 'true' }) : null], onClick, {
+      'data-testid': testid,
+    })
   return el(
     'div',
-    { class: 'title-screen', style: 'position:absolute;inset:0;display:flex;align-items:center;padding:inherit' },
+    { class: 'title-screen' },
     el(
       'div',
       { class: 'title-top' },
-      el('span', { class: 'pill', 'data-testid': 'title-coins' }, coinDot(), String(progress.coins)),
+      coinPill(progress.coins, 'title-coins'),
       el(
         'div',
         { class: 'row' },
@@ -65,33 +134,38 @@ export function titleScreen(progress: Progress, actions: TitleActions): HTMLElem
           'aria-pressed': String(progress.settings.music),
           'data-testid': 'music-toggle',
         }),
-        button('icon-btn', [icon('settings')], actions.settings, { 'aria-label': t('settings') }),
+        button('icon-btn', [icon('settings')], actions.settings, { 'aria-label': t('settings'), 'data-testid': 'open-settings' }),
       ),
     ),
-    el('div', { class: 'logo' }, el('h1', {}, t('title')), el('p', {}, t('tagline'))),
+    el('div', { class: 'logo' }, el('h1', {}, 'Frost', el('span', {}, 'loop')), el('p', {}, t('tagline'))),
     el(
       'div',
       { class: 'title-actions' },
-      button('btn btn-primary', [icon('play'), `${t('play')} · ${lakeName}`], actions.play, { 'data-testid': 'play' }),
+      el('div', { class: 'progress-line' }, el('span', {}, lakeName(progress.lake)), lakeTrack(progress)),
+      button('btn btn-primary', [icon('play'), t('play'), el('small', {}, `· ${lakeName(progress.lake)}`)], actions.play, { 'data-testid': 'play' }),
       el(
         'div',
-        { class: 'row' },
-        button('btn btn-secondary', [t('upgrades')], actions.shop, { 'data-testid': 'open-shop' }),
-        button('btn btn-secondary', [t('lakes')], actions.lakes, { 'data-testid': 'open-lakes' }),
+        { class: 'tiles' },
+        tile('arrowUpCircle', t('upgrades'), actions.shop, 'open-shop', canBuy),
+        tile('map', t('lakes'), actions.lakes, 'open-lakes'),
+        tile('bookOpen', t('album'), actions.album, 'open-album', false, `${progress.relics.length}/${ALL_RELICS.length}`),
+        info.dailyOpen
+          ? tile('calendar', t('daily'), actions.daily, 'open-daily', !info.dailyDoneToday, progress.daily.streak > 0 ? `${progress.daily.streak}×` : undefined)
+          : null,
       ),
+      info.saveFailed ? el('p', { class: 'note' }, t('saveFailed')) : null,
     ),
   )
 }
 
-function missionRow(id: MissionId, done: boolean, value: number | null): HTMLElement {
-  const target = missionTarget(id)
-  const progressText = done ? '' : value === null ? `0/${target}` : `${Math.min(value, target)}/${target}`
+function missionRow(m: MissionConfig, done: boolean, value: number | null): HTMLElement {
+  const progressText = done ? `+${m.reward}` : value === null ? `0/${m.target}` : `${Math.min(value, m.target)}/${m.target}`
   return el(
     'div',
     { class: `mission${done ? ' done' : ''}` },
-    icon(done ? 'check' : 'circle'),
-    el('span', {}, t(`mission.${id}` as StringKey)),
-    el('span', { class: 'muted' }, progressText),
+    icon(done ? 'check' : 'target'),
+    el('span', {}, missionText(m)),
+    el('span', { class: 'muted num' }, progressText),
   )
 }
 
@@ -102,45 +176,89 @@ export interface ResultActions {
   again: () => void
   shop: () => void
   home: () => void
+  /** Present only when rewarded ads are available. */
+  doubleCoins?: () => Promise<boolean>
 }
 
-export function resultsScreen(
-  summary: RunSummary,
-  outcome: RunOutcome,
-  missionValues: Record<MissionId, number>,
-  actions: ResultActions,
-): HTMLElement {
-  const lake = LAKES.find((l) => l.id === summary.lake)
+export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions: ResultActions): HTMLElement {
+  const after = outcome.progress
   const nextLake = outcome.unlocked[outcome.unlocked.length - 1]
-  // Short label (lake name with a play icon) so it fits one line on a phone.
-  const againLabel = nextLake ? t(`lake.${nextLake}` as StringKey) : t('again')
   const counter = el('span', { 'data-testid': 'earned' }, '0')
+  const lines: HTMLElement[] = []
+  for (const id of outcome.completed) {
+    const m = missionById(id)
+    lines.push(el('div', { class: 'reward' }, icon('check'), el('span', {}, `${t('missionDone')}: ${missionText(m)}`), el('b', { class: 'num' }, `+${m.reward}`)))
+  }
+  if (outcome.dailyDone) lines.push(el('div', { class: 'reward' }, icon('flame'), el('span', {}, t('dailyStreak', { n: after.daily.streak })), el('b', { class: 'num' }, `+${outcome.bonus}`)))
+  for (const relic of outcome.newRelics) lines.push(relicCard(relic))
+  for (const outfit of outcome.outfits) lines.push(el('div', { class: 'reward' }, icon('shirt'), el('span', {}, `${t('outfitUnlocked')}: ${t(`outfit.${outfit}` as StringKey)}`)))
+  for (const id of outcome.unlocked) lines.push(el('div', { class: 'banner' }, icon('snowflake'), `${t('newLake')}: ${lakeName(id)}`))
+
+  // The hook to come back for one more run: how close the next upgrade is.
+  const next = nextUpgrade(after)
+  let hook: HTMLElement
+  if (next === null) hook = el('div', { class: 'hook' }, t('allUpgrades'))
+  else {
+    const level = after.upgrades[next.id] + 2
+    const ready = after.coins >= next.cost
+    const ratio = Math.min(1, after.coins / next.cost)
+    hook = el(
+      'div',
+      { class: `hook${ready ? ' ready' : ''}`, 'data-testid': 'next-upgrade' },
+      el('span', {}, ready ? t('upgradeReady', { upgrade: upgradeName(next.id), level }) : t('toNext', { n: next.cost - after.coins, upgrade: upgradeName(next.id), level })),
+      el('i', { style: `--k:${ratio.toFixed(3)}` }),
+    )
+  }
+
+  const missionList = summary.daily
+    ? null
+    : el(
+        'div',
+        { class: 'list compact' },
+        ...lakeMissions(summary.lake).map((m) => missionRow(m, after.missions.includes(m.id), missionValue(m.id, summary))),
+      )
+
+  const lead = button(
+    'btn btn-primary',
+    nextLake ? [icon('play'), lakeName(nextLake)] : summary.daily ? [t('continue')] : [icon('play'), t('again')],
+    summary.daily ? actions.home : actions.again,
+    { 'data-testid': 'again' },
+  )
+  const shopButton = button('btn btn-secondary', [icon('arrowUpCircle'), t('upgrades')], actions.shop, { 'data-testid': 'results-shop' })
+  const buttons: HTMLElement[] = [shopButton, lead]
+  let doubleButton: HTMLButtonElement | null = null
+  if (actions.doubleCoins && summary.coins > 0) {
+    // Rewarded offer sits beside an equally large plain button, never instead of it.
+    const offer = actions.doubleCoins
+    doubleButton = button('btn btn-offer', [icon('film'), t('doubleCoins'), el('small', {}, `+${summary.coins}`)], async () => {
+      if (!doubleButton) return
+      doubleButton.disabled = true
+      const paid = await offer()
+      if (paid) {
+        counter.textContent = formatNumber(summary.coins * 2)
+        doubleButton.remove()
+      } else doubleButton.disabled = false
+    }, { 'data-testid': 'double-coins' })
+  }
+
   const panel = el(
     'div',
-    { class: 'panel', role: 'dialog', 'aria-label': t('runComplete') },
-    el('div', { class: 'panel-head' }, el('h2', {}, t('runComplete')), closeButton(actions.home)),
+    { class: 'panel results', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('runComplete'), 'data-testid': 'results' },
+    head(summary.daily ? t('dailyComplete') : t('runComplete'), actions.home),
     el('div', { class: 'big-number' }, coinDot(), counter),
-    el('div', { class: 'muted center' }, t('coinsEarned')),
+    el('div', { class: 'muted center' }, outcome.personalBest ? el('span', { class: 'best' }, icon('star'), t('personalBest')) : t('coinsEarned')),
     el(
       'div',
       { class: 'stats' },
       el('div', { class: 'stat' }, el('b', {}, String(summary.loops)), el('span', {}, t('loops'))),
       el('div', { class: 'stat' }, el('b', {}, String(summary.bestLoop)), el('span', {}, t('bestLoop'))),
-      el('div', { class: 'stat' }, el('b', {}, String(summary.breaks)), el('span', {}, t('breaks'))),
+      el('div', { class: 'stat' }, el('b', {}, String(summary.breaks + summary.collapses)), el('span', {}, t('breaks'))),
     ),
-    ...outcome.unlocked.map((id) => el('div', { class: 'banner' }, `${t('newLake')}: ${t(`lake.${id}` as StringKey)}`)),
-    el('div', { class: 'muted' }, t('missions')),
-    el(
-      'div',
-      { class: 'list' },
-      ...(lake?.missions ?? []).map((id) => missionRow(id, outcome.progress.missions.includes(id), missionValues[id])),
-    ),
-    el(
-      'div',
-      { class: 'row lead' },
-      button('btn btn-secondary', [t('upgrades')], actions.shop, { 'data-testid': 'results-shop' }),
-      button('btn btn-primary', nextLake ? [icon('play'), againLabel] : [againLabel], actions.again, { 'data-testid': 'again' }),
-    ),
+    ...lines,
+    missionList,
+    hook,
+    doubleButton ? el('div', { class: 'row lead' }, doubleButton, button('btn btn-secondary', [t('continue')], () => doubleButton?.remove(), { 'data-testid': 'skip-double' })) : null,
+    el('div', { class: 'row lead' }, ...buttons),
   )
   const guarded = [...panel.querySelectorAll('button')]
   for (const b of guarded) b.disabled = true
@@ -149,87 +267,210 @@ export function resultsScreen(
   }, RESULTS_TAP_GUARD_MS)
   // Count up so the reward lands with some weight.
   const start = performance.now()
-  const duration = Math.min(1200, 300 + summary.coins * 8)
+  const duration = Math.min(1200, 300 + summary.coins * 6)
   const tick = (now: number) => {
     const k = Math.min(1, (now - start) / duration)
-    counter.textContent = String(Math.round(summary.coins * (1 - (1 - k) ** 3)))
+    counter.textContent = formatNumber(summary.coins * (1 - (1 - k) ** 3))
     if (k < 1) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
-  return el('div', { class: 'scrim', style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px' }, panel)
+  return el('div', { class: 'scrim' }, panel)
+}
+
+function glyph(id: string): HTMLElement {
+  const span = el('span', { class: 'glyph', 'aria-hidden': 'true' })
+  span.innerHTML = RELIC_GLYPHS[id] ?? ''
+  return span
+}
+
+function relicCard(id: string): HTMLElement {
+  return el('div', { class: 'reward relic-found' }, el('span', { class: 'relic-tile found' }, glyph(id)), el('span', {}, `${t('relicFound')}: ${t(`relic.${id}` as StringKey)}`))
 }
 
 const UPGRADE_ICON: Record<UpgradeId, IconName> = { blade: 'ruler', speed: 'gauge', stamina: 'hourglass' }
 
-export function shopScreen(progress: Progress, buy: (id: UpgradeId) => void, close: () => void): HTMLElement {
-  return el(
+function outfitPreview(id: OutfitId): HTMLCanvasElement {
+  const canvas = document.createElement('canvas')
+  const size = 64
+  const dpr = Math.min(2, devicePixelRatio || 1)
+  canvas.width = size * dpr
+  canvas.height = size * dpr
+  canvas.className = 'outfit-preview'
+  const ctx = canvas.getContext('2d')
+  const outfit = OUTFITS.find((o) => o.id === id)
+  if (ctx && outfit) {
+    ctx.scale(dpr, dpr)
+    ctx.translate(size / 2, size / 2 - 2)
+    ctx.scale(1.2, 1.2)
+    drawSkaterFigure(ctx, outfit, -Math.PI / 2, 0, 0.4, false)
+  }
+  return canvas
+}
+
+export function shopScreen(progress: Progress, tab: 'upgrades' | 'skater', actions: { buy: (id: UpgradeId) => void; outfit: (id: OutfitId) => void; tab: (tab: 'upgrades' | 'skater') => void; close: () => void }): HTMLElement {
+  const tabs = el(
     'div',
-    { class: 'scrim', style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px' },
+    { class: 'segmented tabs', role: 'tablist' },
+    button('', [t('upgrades')], () => actions.tab('upgrades'), { role: 'tab', 'aria-selected': String(tab === 'upgrades'), 'aria-pressed': String(tab === 'upgrades'), 'data-testid': 'tab-upgrades' }),
+    button('', [t('skater')], () => actions.tab('skater'), { role: 'tab', 'aria-selected': String(tab === 'skater'), 'aria-pressed': String(tab === 'skater'), 'data-testid': 'tab-skater' }),
+  )
+  const upgrades = el(
+    'div',
+    { class: 'list' },
+    ...UPGRADES.map((upgrade) => {
+      const level = progress.upgrades[upgrade.id]
+      const cost = upgradeCost(progress, upgrade.id)
+      const pips = el('div', { class: 'pips' }, ...upgrade.costs.map((_, i) => el('i', { class: i < level ? 'on' : '' })))
+      const buyButton =
+        cost === null
+          ? el('span', { class: 'muted' }, t('max'))
+          : button(`buy${progress.coins >= cost ? ' ready' : ''}`, [coinDot(), formatNumber(cost)], () => actions.buy(upgrade.id), {
+              'data-testid': `buy-${upgrade.id}`,
+              'aria-label': `${upgradeName(upgrade.id)} ${t('level', { n: level + 2 })}, ${cost}`,
+              ...(progress.coins < cost ? { disabled: '' } : {}),
+            })
+      return el(
+        'div',
+        { class: 'card' },
+        icon(UPGRADE_ICON[upgrade.id]),
+        el('div', {}, el('h3', {}, upgradeName(upgrade.id)), el('div', { class: 'muted' }, t(`upgrade.${upgrade.id}.desc` as StringKey)), pips),
+        buyButton,
+      )
+    }),
+  )
+  const outfits = el(
+    'div',
+    { class: 'grid outfits' },
+    ...OUTFITS.map((outfit) => {
+      const owned = progress.outfits.includes(outfit.id)
+      const wearing = progress.outfit === outfit.id
+      const unlock = outfit.unlock
+      let status: Child
+      let enabled = true
+      if (wearing) status = el('span', { class: 'muted' }, t('wearing'))
+      else if (owned) status = el('span', {}, t('wear'))
+      else if ('coins' in unlock) {
+        status = el('span', { class: 'price' }, coinDot(), formatNumber(unlock.coins))
+        enabled = progress.coins >= unlock.coins
+      } else {
+        status = el('span', { class: 'muted small' }, icon('lock'), 'lake' in unlock ? t('outfitLake', { lake: lakeName(unlock.lake) }) : t('outfitAlbum'))
+        enabled = outfitAvailable(progress, outfit.id)
+      }
+      return button(
+        `outfit${wearing ? ' selected' : ''}${owned ? '' : ' locked'}`,
+        [outfitPreview(outfit.id), el('b', {}, t(`outfit.${outfit.id}` as StringKey)), status],
+        () => actions.outfit(outfit.id),
+        { 'data-testid': `outfit-${outfit.id}`, ...(enabled && !wearing ? {} : { disabled: '' }) },
+      )
+    }),
+  )
+  return sheet(t('upgrades'), 'shop', head(t('upgrades'), actions.close, coinPill(progress.coins, 'shop-coins')), tabs, tab === 'upgrades' ? upgrades : outfits)
+}
+
+function lakeThumb(id: LakeId): HTMLElement {
+  const look = LAKE_LOOKS[id]
+  return el('span', { class: 'lake-thumb', style: `--a:${look.top};--b:${look.bottom};--c:${look.accent}`, 'aria-hidden': 'true' })
+}
+
+export function lakesScreen(progress: Progress, pick: (id: LakeId) => void, close: () => void): HTMLElement {
+  return sheet(
+    t('lakes'),
+    'lakes',
+    head(t('lakes'), close),
     el(
       'div',
-      { class: 'panel', role: 'dialog', 'aria-label': t('upgrades') },
-      el(
-        'div',
-        { class: 'panel-head' },
-        el('h2', {}, t('upgrades')),
-        el('span', { class: 'pill', 'data-testid': 'shop-coins' }, coinDot(), String(progress.coins)),
-        closeButton(close),
-      ),
-      el(
-        'div',
-        { class: 'list' },
-        ...UPGRADES.map((upgrade) => {
-          const level = progress.upgrades[upgrade.id]
-          const cost = upgradeCost(progress, upgrade.id)
-          const pips = el('div', { class: 'pips' }, ...upgrade.costs.map((_, i) => el('i', { class: i < level ? 'on' : '' })))
-          const buyButton =
-            cost === null
-              ? el('span', { class: 'muted' }, t('max'))
-              : button('buy', [coinDot(), String(cost)], () => buy(upgrade.id), {
-                  'data-testid': `buy-${upgrade.id}`,
-                  ...(progress.coins < cost ? { disabled: '' } : {}),
-                })
-          return el(
-            'div',
-            { class: 'card' },
-            icon(UPGRADE_ICON[upgrade.id]),
-            el('div', {}, el('h3', {}, t(`upgrade.${upgrade.id}` as StringKey)), el('div', { class: 'muted' }, t(`upgrade.${upgrade.id}.desc` as StringKey)), pips),
-            buyButton,
-          )
-        }),
+      { class: 'list' },
+      ...LAKES.map((lake, index) => {
+        const unlocked = isLakeUnlocked(progress, lake.id)
+        const done = completedOn(progress, lake.id)
+        const classes = ['lake-card', progress.lake === lake.id ? 'selected' : '', unlocked ? '' : 'locked'].join(' ')
+        const body = unlocked
+          ? el(
+              'div',
+              { class: 'lake-body' },
+              el('div', { class: 'muted' }, t(`lakeDesc.${lake.id}` as StringKey)),
+              el('div', { class: 'list compact' }, ...lakeMissions(lake.id).map((m) => missionRow(m, progress.missions.includes(m.id), null))),
+            )
+          : el('div', { class: 'muted' }, t('completeToUnlock', { lake: lakeName(LAKES[index - 1].id) }))
+        return button(
+          classes,
+          [
+            lakeThumb(lake.id),
+            el(
+              'div',
+              { class: 'lake-text' },
+              el('h3', {}, unlocked ? null : icon('lock'), `${index + 1}. ${lakeName(lake.id)}`, unlocked ? el('small', { class: 'muted' }, t('missionsOf', { n: done })) : null),
+              body,
+            ),
+          ],
+          () => {
+            if (unlocked) pick(lake.id)
+          },
+          { 'data-testid': `lake-${lake.id}`, ...(unlocked ? {} : { 'aria-disabled': 'true' }) },
+        )
+      }),
+    ),
+  )
+}
+
+export function albumScreen(progress: Progress, close: () => void): HTMLElement {
+  return sheet(
+    t('album'),
+    'album',
+    head(t('album'), close, el('span', { class: 'pill' }, `${progress.relics.length}/${ALL_RELICS.length}`)),
+    el('p', { class: 'muted' }, t('albumHint')),
+    el(
+      'div',
+      { class: 'album' },
+      ...LAKES.map((lake) =>
+        el(
+          'div',
+          { class: 'album-row' },
+          el('span', { class: 'album-lake' }, lakeThumb(lake.id), lakeName(lake.id)),
+          ...RELICS[lake.id].map((relic) => {
+            const found = progress.relics.includes(relic)
+            return el(
+              'span',
+              { class: `relic-tile${found ? ' found' : ''}`, title: found ? t(`relic.${relic}` as StringKey) : t('notFound'), 'aria-label': found ? t(`relic.${relic}` as StringKey) : t('notFound'), role: 'img' },
+              found ? glyph(relic) : icon('snowflake'),
+            )
+          }),
+        ),
       ),
     ),
   )
 }
 
-export function lakesScreen(progress: Progress, pick: (id: LakeId) => void, close: () => void): HTMLElement {
-  return el(
-    'div',
-    { class: 'scrim', style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px' },
+export function dailyScreen(progress: Progress, challenge: DailyChallenge, msToNext: number, actions: { play: () => void; close: () => void }): HTMLElement {
+  const today = progress.daily
+  const done = today.lastDone === challenge.day
+  const best = today.day === challenge.day ? today.best : 0
+  const hours = Math.floor(msToNext / 3_600_000)
+  const minutes = Math.floor((msToNext % 3_600_000) / 60_000)
+  return sheet(
+    t('dailyTitle'),
+    'daily',
+    head(t('dailyTitle'), actions.close, today.streak > 0 ? el('span', { class: 'pill streak-pill' }, icon('flame'), t('dailyStreak', { n: today.streak })) : null),
     el(
       'div',
-      { class: 'panel', role: 'dialog', 'aria-label': t('lakes') },
-      el('div', { class: 'panel-head' }, el('h2', {}, t('lakes')), closeButton(close)),
+      { class: 'daily-card' },
+      lakeThumb(challenge.lake),
       el(
         'div',
-        { class: 'list' },
-        ...LAKES.map((lake) => {
-          const unlocked = isLakeUnlocked(progress, lake.id)
-          const classes = ['lake-card', progress.lake === lake.id ? 'selected' : '', unlocked ? '' : 'locked'].join(' ')
-          return button(
-            classes,
-            [
-              el('h3', {}, unlocked ? icon('snowflake') : icon('lock'), t(`lake.${lake.id}` as StringKey)),
-              unlocked
-                ? el('div', { class: 'list' }, ...lake.missions.map((id) => missionRow(id, progress.missions.includes(id), null)))
-                : el('div', { class: 'muted' }, t('completeToUnlock')),
-            ],
-            () => unlocked && pick(lake.id),
-            { 'data-testid': `lake-${lake.id}`, ...(unlocked ? {} : { 'aria-disabled': 'true' }) },
-          )
-        }),
+        {},
+        el('h3', {}, lakeName(challenge.lake)),
+        el('div', { class: 'twist' }, icon('star'), el('b', {}, t(`twist.${challenge.twist}` as StringKey)), el('span', { class: 'muted' }, t(`twistDesc.${challenge.twist}` as StringKey))),
       ),
     ),
+    el(
+      'div',
+      { class: 'stats' },
+      el('div', { class: 'stat' }, el('b', {}, formatNumber(challenge.target)), el('span', {}, t('targetLabel'))),
+      el('div', { class: 'stat' }, el('b', {}, formatNumber(best)), el('span', {}, t('bestLabel'))),
+    ),
+    el('p', { class: 'muted' }, t('dailyHint')),
+    el('p', { class: 'muted small' }, done ? t('dailyDoneToday') : t('dailyReward', { n: dailyReward(today.lastDone === previousDay(challenge.day) ? today.streak + 1 : 1) }), ' · ', t('dailyNext', { h: hours, m: minutes })),
+    button('btn btn-primary', [icon('play'), t('dailyPlay')], actions.play, { 'data-testid': 'daily-play' }),
   )
 }
 
@@ -240,79 +481,63 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
       { class: 'segmented', role: 'group' },
       ...options.map(([v, label]) => button('', [label], () => onPick(v), { 'aria-pressed': String(v === value), 'data-testid': `opt-${v}` })),
     )
+  const onOff = (value: boolean, onPick: (v: boolean) => void) =>
+    segmented(value ? 'on' : 'off', [
+      ['on', t('on')],
+      ['off', t('off')],
+    ], (v) => onPick(v === 'on'))
   const shake = el('input', { type: 'range', min: '0', max: '100', value: String(Math.round(settings.shake * 100)), 'aria-label': t('shake') }) as HTMLInputElement
   shake.addEventListener('change', () => change({ ...settings, shake: Number(shake.value) / 100 }))
-  return el(
-    'div',
-    { class: 'scrim', style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px' },
+  return sheet(
+    t('settings'),
+    'settings',
+    head(t('settings'), close),
     el(
       'div',
-      { class: 'panel', role: 'dialog', 'aria-label': t('settings') },
-      el('div', { class: 'panel-head' }, el('h2', {}, t('settings')), closeButton(close)),
-      el(
-        'div',
-        { class: 'setting' },
-        el('span', {}, t('control')),
-        segmented(settings.control, [
-          ['one-button', t('controlOne')],
-          ['two-halves', t('controlHalves')],
-        ], (control) => change({ ...settings, control })),
-      ),
-      el('div', { class: 'setting' }, el('span', {}, t('shake')), shake),
-      el(
-        'div',
-        { class: 'setting' },
-        el('span', {}, t('music')),
-        segmented(settings.music ? 'on' : 'off', [
-          ['on', t('on')],
-          ['off', t('off')],
-        ], (v) => change({ ...settings, music: v === 'on' })),
-      ),
-      el(
-        'div',
-        { class: 'setting' },
-        el('span', {}, t('sound')),
-        segmented(settings.sound ? 'on' : 'off', [
-          ['on', t('on')],
-          ['off', t('off')],
-        ], (v) => change({ ...settings, sound: v === 'on' })),
-      ),
-      el(
-        'div',
-        { class: 'setting' },
-        el('span', {}, t('reduceFlash')),
-        segmented(settings.reduceFlash ? 'on' : 'off', [
-          ['on', t('on')],
-          ['off', t('off')],
-        ], (v) => change({ ...settings, reduceFlash: v === 'on' })),
-      ),
+      { class: 'setting' },
+      el('span', {}, t('control')),
+      segmented(settings.control, [
+        ['two-halves', t('controlHalves')],
+        ['one-button', t('controlOne')],
+      ], (control) => change({ ...settings, control })),
     ),
+    el('p', { class: 'muted small' }, t('controlHelp')),
+    el('div', { class: 'setting' }, el('span', {}, t('music')), onOff(settings.music, (music) => change({ ...settings, music }))),
+    el('div', { class: 'setting' }, el('span', {}, t('sound')), onOff(settings.sound, (sound) => change({ ...settings, sound }))),
+    el('div', { class: 'setting' }, el('span', {}, t('shake')), shake),
+    el('div', { class: 'setting' }, el('span', {}, t('reduceFlash')), onOff(settings.reduceFlash, (reduceFlash) => change({ ...settings, reduceFlash }))),
   )
 }
 
 export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
-  return el(
-    'div',
-    { class: 'scrim', style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px' },
-    el(
-      'div',
-      { class: 'panel', role: 'dialog', 'aria-label': t('paused') },
-      el('div', { class: 'panel-head' }, el('h2', {}, t('paused')), closeButton(resume)),
-      el(
-        'div',
-        { class: 'row' },
-        button('btn btn-secondary', [t('quit')], quit, { 'data-testid': 'quit' }),
-        button('btn btn-primary', [t('resume')], resume, { 'data-testid': 'resume' }),
-      ),
-    ),
+  return sheet(
+    t('paused'),
+    'pause',
+    head(t('paused'), resume),
+    el('div', { class: 'row lead' }, button('btn btn-secondary', [t('quit')], quit, { 'data-testid': 'quit' }), button('btn btn-primary', [icon('play'), t('resume')], resume, { 'data-testid': 'resume' })),
   )
 }
 
-export function holdHint(scheme: Settings['control']): HTMLElement {
+/** Start-of-run hint: two glowing screen halves on touch, the keys on a keyboard. */
+export function steerHint(scheme: Settings['control'], keyboard: boolean): HTMLElement {
+  if (keyboard) return el('div', { class: 'key-hint' }, scheme === 'two-halves' ? t('keysHint') : t('hold'))
   if (scheme === 'two-halves') {
-    return el('div', { class: 'halves' }, el('div', {}, `← ${t('holdLeft')}`), el('div', {}, `${t('holdRight')} →`))
+    return el('div', { class: 'halves' }, el('div', {}, el('span', {}, '←'), t('holdLeft')), el('div', {}, t('holdRight'), el('span', {}, '→')))
   }
   return el('div', { class: 'hold-hint' }, icon('hand'), t('hold'))
 }
 
-export { el, icon, coinDot, button }
+/** Live mission chip at the bottom of the lake during a run. */
+export function missionChip(): { node: HTMLElement; update: (text: string, value: string, done: boolean) => void } {
+  const label = el('span', {})
+  const value = el('b', { class: 'num' })
+  const node = el('div', { class: 'pill mission-chip', 'data-testid': 'mission-chip' }, icon('target'), label, value)
+  return {
+    node,
+    update: (text, v, done) => {
+      if (label.textContent !== text) label.textContent = text
+      if (value.textContent !== v) value.textContent = v
+      node.classList.toggle('done', done)
+    },
+  }
+}

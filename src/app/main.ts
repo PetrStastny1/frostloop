@@ -1,16 +1,41 @@
 import '../styles/main.css'
 import { Sound } from '../game/feedback/audio.ts'
 import { botInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
-import { MISSIONS, TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeById, type LakeId, type MissionId, type UpgradeId } from '../game/logic/config.ts'
-import { applyRun, buyUpgrade, defaultProgress, missionValue, runSetupFor, summarize, type Progress, type Settings } from '../game/logic/progress.ts'
+import { TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, type LakeId, type OutfitId, type UpgradeId } from '../game/logic/config.ts'
+import { dailyChallenge, dayKey, type DailyChallenge } from '../game/logic/daily.ts'
+import {
+  applyRun,
+  buyOutfit,
+  buyUpgrade,
+  completedOn,
+  doubleRunCoins,
+  missionValue,
+  runSetupFor,
+  summarize,
+  unlockedLakes,
+  type Progress,
+  type Settings,
+} from '../game/logic/progress.ts'
 import { advance, createRun, rotateWorld, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
 import { Fx } from '../game/render/fx.ts'
 import { Scene, trailColor, type View } from '../game/render/scene.ts'
-import { Playtest } from '../game/stats.ts'
 import { loadProgress, saveProgress } from '../game/storage/save.ts'
-import { t } from '../i18n/strings.ts'
+import { formatNumber, setLocale, t } from '../i18n/strings.ts'
+import { createPlatform, type AdHooks } from '../platform/index.ts'
 import { ICONS } from '../ui/icons.ts'
-import { holdHint, lakesScreen, pauseScreen, resultsScreen, settingsScreen, shopScreen, titleScreen } from '../ui/screens.ts'
+import {
+  albumScreen,
+  dailyScreen,
+  lakesScreen,
+  missionChip,
+  missionText,
+  pauseScreen,
+  resultsScreen,
+  settingsScreen,
+  shopScreen,
+  steerHint,
+  titleScreen,
+} from '../ui/screens.ts'
 
 type Mode = 'title' | 'run' | 'paused' | 'ending' | 'results'
 
@@ -19,29 +44,27 @@ const ctx = canvas.getContext('2d')!
 const hud = document.querySelector<HTMLElement>('#hud')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const screen = document.querySelector<HTMLElement>('#screen')!
-const debugPanel = document.querySelector<HTMLElement>('#debug')!
-const debug = new URLSearchParams(location.search).has('debug')
 
-let progress: Progress = loadProgress()
+const platform = createPlatform()
 const sound = new Sound()
 const fx = new Fx()
 const scene = new Scene()
-const playtest = new Playtest()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
+let progress: Progress = loadProgress()
+let saveFailed = false
 let mode: Mode = 'title'
 let run: RunState = createAttractRun()
+let daily: DailyChallenge | null = null
 let botMemory: BotMemory = createBotMemory()
 let view: View = fitView(run)
 let endingTimer = 0
-let collapses = 0
-/** Page-wide: the playtest records time to the very first loop once. */
-let firstLoopRecorded = false
 /** Per run: the first loop of this run clears the steering hint. */
 let runLoopSeen = false
 let keepHintUntilLoop = false
 let wasStarted = false
+let usedKeyboard = false
 let lastFrame = performance.now()
-let fps = 60
 const input: SteerInput = { left: false, right: false }
 const pointers = new Map<number, 'left' | 'right'>()
 const keys = new Set<string>()
@@ -66,10 +89,11 @@ function isPortrait(width: number, height: number): boolean {
 
 function fitView(state: RunState): View {
   const dpr = Math.min(2, devicePixelRatio || 1)
-  const top = hudTopInset()
-  const availW = innerWidth - 20
-  const availH = innerHeight - top - 10
-  const scale = Math.min(availW / state.setup.width, availH / state.setup.height)
+  const top = mode === 'title' ? 0 : hudTopInset()
+  const availW = mode === 'title' ? innerWidth : innerWidth - 20
+  const availH = mode === 'title' ? innerHeight : innerHeight - top - 10
+  // The title fills the whole screen with ice; a run keeps the whole lake in view.
+  const scale = mode === 'title' ? Math.max(availW / state.setup.width, availH / state.setup.height) : Math.min(availW / state.setup.width, availH / state.setup.height)
   canvas.width = Math.round(innerWidth * dpr)
   canvas.height = Math.round(innerHeight * dpr)
   return {
@@ -86,8 +110,8 @@ function fitView(state: RunState): View {
 
 function createAttractRun(): RunState {
   const { width, height } = worldSize()
-  const setup = runSetupFor({ ...progress, runsPlayed: 1 }, width, height, 1 + Math.floor(Math.random() * 1e6))
-  const attract = createRun({ ...setup, duration: 1e9 })
+  const setup = runSetupFor({ ...progress, runsPlayed: 3 }, width, height, 1 + Math.floor(Math.random() * 1e6))
+  const attract = createRun({ ...setup, duration: 1e9, relic: null, lake: { ...setup.lake, hazards: [], wind: null } })
   attract.started = true
   return attract
 }
@@ -95,60 +119,95 @@ function createAttractRun(): RunState {
 function applySettings(settings: Settings): void {
   sound.enabled = settings.sound
   sound.music = settings.music
-  fx.shakeStrength = settings.shake
-  fx.reduceFlash = settings.reduceFlash
+  fx.shakeStrength = reducedMotion.matches ? 0 : settings.shake
+  fx.reduceFlash = settings.reduceFlash || reducedMotion.matches
+  fx.reduceMotion = reducedMotion.matches
 }
 
 function persist(next: Progress): void {
   progress = next
-  saveProgress(progress)
+  if (!saveProgress(progress)) saveFailed = true
+}
+
+function todayChallenge(): DailyChallenge {
+  return dailyChallenge(dayKey(Date.now()), unlockedLakes(progress))
+}
+
+function dailyOpen(): boolean {
+  return completedOn(progress, 'pond') >= 2
+}
+
+const adHooks: AdHooks = {
+  started: () => sound.silence('ad', true),
+  ended: () => sound.silence('ad', false),
 }
 
 // ---------- Screens ----------
 
 function show(node: HTMLElement | null): void {
   screen.replaceChildren(...(node ? [node] : []))
+  const focusable = node?.querySelector<HTMLElement>('[data-testid="play"]') ?? node?.querySelector<HTMLElement>('[data-testid="again"]') ?? node?.querySelector<HTMLElement>('button')
+  if (node && focusable && document.activeElement !== focusable && !('ontouchstart' in window)) focusable.focus({ preventScroll: true })
 }
 
 function goTitle(): void {
   mode = 'title'
+  platform.gameplayStop()
   hud.hidden = true
   hint.hidden = true
+  daily = null
   run = createAttractRun()
   botMemory = createBotMemory()
   view = fitView(run)
   fx.flyers = []
-  scene.guide = false
+  const today = todayChallenge()
   show(
-    titleScreen(progress, {
-      play: startRun,
-      shop: () => openShop(goTitle),
-      lakes: openLakes,
-      settings: () => openSettings(goTitle),
-      toggleMusic: () => {
-        sound.unlock()
-        const settings = { ...progress.settings, music: !progress.settings.music }
-        persist({ ...progress, settings })
-        applySettings(settings)
-        goTitle()
+    titleScreen(
+      progress,
+      { dailyOpen: dailyOpen(), dailyDoneToday: progress.daily.lastDone === today.day, saveFailed },
+      {
+        play: () => startRun(null),
+        shop: () => openShop('upgrades', goTitle),
+        lakes: openLakes,
+        album: () => show(albumScreen(progress, goTitle)),
+        daily: openDaily,
+        settings: () => openSettings(goTitle),
+        toggleMusic: () => {
+          sound.unlock()
+          const settings = { ...progress.settings, music: !progress.settings.music }
+          persist({ ...progress, settings })
+          applySettings(settings)
+          goTitle()
+        },
       },
-    }),
+    ),
   )
 }
 
-function openShop(back: () => void): void {
+function openShop(tab: 'upgrades' | 'skater', back: () => void): void {
   show(
-    shopScreen(
-      progress,
-      (id: UpgradeId) => {
+    shopScreen(progress, tab, {
+      buy: (id: UpgradeId) => {
         const next = buyUpgrade(progress, id)
         if (!next) return
         persist(next)
         sound.buy()
-        openShop(back)
+        openShop(tab, back)
       },
-      back,
-    ),
+      outfit: (id: OutfitId) => {
+        const next = buyOutfit(progress, id)
+        if (!next) return
+        if (!progress.outfits.includes(id)) sound.buy()
+        else sound.tap()
+        persist(next)
+        openShop(tab, back)
+      },
+      tab: (next) => {
+        sound.tap()
+        openShop(next, back)
+      },
+      close: back,
+    }),
   )
 }
 
@@ -166,6 +225,12 @@ function openLakes(): void {
   )
 }
 
+function openDaily(): void {
+  const challenge = todayChallenge()
+  const midnight = Date.parse(`${challenge.day}T00:00:00Z`) + 86_400_000
+  show(dailyScreen(progress, challenge, midnight - Date.now(), { play: () => startRun(challenge), close: goTitle }))
+}
+
 function openSettings(back: () => void): void {
   show(
     settingsScreen(
@@ -180,28 +245,43 @@ function openSettings(back: () => void): void {
   )
 }
 
-function startRun(): void {
+function usesKeyboard(): boolean {
+  const device = platform.device()
+  if (device) return device === 'desktop'
+  return usedKeyboard || matchMedia('(pointer: fine)').matches
+}
+
+function startRun(challenge: DailyChallenge | null): void {
   sound.unlock()
+  daily = challenge
   const { width, height } = worldSize()
-  run = createRun(runSetupFor(progress, width, height, Math.floor(Math.random() * 2 ** 31)))
+  mode = 'run'
+  run = createRun(runSetupFor(progress, width, height, Math.floor(Math.random() * 2 ** 31), challenge))
   view = fitView(run)
   fx.flyers = []
   fx.particles = []
-  collapses = 0
-  scene.guide = progress.runsPlayed === 0
   runLoopSeen = false
   wasStarted = false
   keepHintUntilLoop = progress.runsPlayed < 2
-  mode = 'run'
   show(null)
   buildHud()
   // The skater waits for the first input, so the hint shows at every start.
   hint.hidden = false
-  hint.replaceChildren(holdHint(progress.settings.control))
+  hint.replaceChildren(steerHint(progress.settings.control, usesKeyboard()))
+}
+
+/** Between runs a midgame ad may play (Full Launch only, CrazyGames caps how often). */
+async function nextRun(challenge: DailyChallenge | null): Promise<void> {
+  if (platform.adsEnabled && progress.runsPlayed >= 3) {
+    show(null)
+    await platform.midgame(adHooks)
+  }
+  startRun(challenge)
 }
 
 /** Later runs drop the hint shortly after the first input; the first two keep it until a loop closes. */
 function onRunStarted(): void {
+  platform.gameplayStart()
   if (keepHintUntilLoop) return
   const current = run
   setTimeout(() => {
@@ -212,6 +292,7 @@ function onRunStarted(): void {
 function pause(): void {
   if (mode !== 'run') return
   mode = 'paused'
+  platform.gameplayStop()
   releaseAll()
   show(
     pauseScreen(
@@ -219,6 +300,7 @@ function pause(): void {
         show(null)
         mode = 'run'
         lastFrame = performance.now()
+        if (run.started) platform.gameplayStart()
       },
       () => {
         show(null)
@@ -229,24 +311,31 @@ function pause(): void {
 }
 
 function finishRun(): void {
-  const summary = summarize(run)
+  platform.gameplayStop()
+  const summary = summarize(run, daily)
+  const challenge = daily
   const outcome = applyRun(progress, summary)
-  playtest.run({
-    lake: summary.lake,
-    control: progress.settings.control,
-    seconds: Math.round(run.time),
-    coins: summary.coins,
-    loops: summary.loops,
-    breaks: summary.breaks,
-    collapses,
-    bestLoop: summary.bestLoop,
-  })
   persist(outcome.progress)
+  if (outcome.completed.length > 0 || outcome.dailyDone) sound.mission()
+  if (outcome.newRelics.length > 0) sound.relicCaught()
+  if (outcome.unlocked.length > 0) platform.happytime()
   mode = 'results'
   hud.hidden = true
   hint.hidden = true
-  const values = Object.fromEntries(MISSIONS.map((m) => [m.id, missionValue(m.id, summary)])) as Record<MissionId, number>
-  show(resultsScreen(summary, outcome, values, { again: startRun, shop: () => openShop(goTitle), home: goTitle }))
+  show(
+    resultsScreen(summary, outcome, {
+      again: () => void nextRun(challenge),
+      shop: () => openShop('upgrades', goTitle),
+      home: goTitle,
+      doubleCoins: platform.adsEnabled
+        ? async () => {
+            const watched = await platform.rewarded(adHooks)
+            if (watched) persist(doubleRunCoins(progress, summary))
+            return watched
+          }
+        : undefined,
+    }),
+  )
 }
 
 // ---------- HUD ----------
@@ -257,6 +346,7 @@ let hudTimer: HTMLElement
 let hudTimerText: HTMLElement
 let hudTimerBar: HTMLElement
 let hudStreak: HTMLElement
+let chip: ReturnType<typeof missionChip>
 let shownCoins = 0
 
 function buildHud(): void {
@@ -266,7 +356,6 @@ function buildHud(): void {
   hudCoinValue.textContent = '0'
   hudCoins = document.createElement('div')
   hudCoins.className = 'pill'
-  hudCoins.id = 'hud-coins'
   hudCoins.dataset.testid = 'hud-coins'
   const dot = document.createElement('span')
   dot.className = 'coin-dot'
@@ -274,6 +363,7 @@ function buildHud(): void {
   hudTimer = document.createElement('div')
   hudTimer.className = 'pill timer'
   hudTimerText = document.createElement('span')
+  hudTimerText.className = 'num'
   hudTimerBar = document.createElement('span')
   hudTimerBar.className = 'timer-bar'
   hudStreak = document.createElement('span')
@@ -282,20 +372,37 @@ function buildHud(): void {
   const pauseButton = document.createElement('button')
   pauseButton.className = 'pill hud-button icon'
   pauseButton.setAttribute('aria-label', t('paused'))
+  pauseButton.dataset.testid = 'pause'
   pauseButton.innerHTML = ICONS.pause
   pauseButton.addEventListener('pointerdown', (e) => e.stopPropagation())
   pauseButton.addEventListener('click', pause)
-  hud.replaceChildren(hudCoins, hudTimer, pauseButton)
+  chip = missionChip()
+  hud.replaceChildren(hudCoins, hudTimer, pauseButton, chip.node)
 }
 
 function updateHud(): void {
   const left = Math.max(0, run.setup.duration - run.time)
-  hudTimerText.textContent = `${Math.ceil(left)}s`
-  hudTimerBar.style.width = `${(left / run.setup.duration) * 100}%`
+  const secs = Math.ceil(left)
+  hudTimerText.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+  hudTimerBar.style.transform = `scaleX(${left / run.setup.duration})`
   hudTimer.classList.toggle('low', left < 5)
   hudStreak.textContent = run.streak >= 2 ? `· ×${run.streak}` : ''
   hudStreak.style.color = trailColor(run.streak)
-  hudCoinValue.textContent = String(shownCoins)
+  hudCoinValue.textContent = formatNumber(shownCoins)
+  if (daily) {
+    chip.update(t('dailyTarget', { n: daily.target }), `${formatNumber(Math.min(run.coins, daily.target))}/${formatNumber(daily.target)}`, run.coins >= daily.target)
+    return
+  }
+  // The first mission still open on this lake, with live progress from this run.
+  const summary = summarize(run)
+  const open = lakeMissions(run.setup.lake.id).find((m) => !progress.missions.includes(m.id))
+  if (!open) {
+    chip.node.hidden = true
+    return
+  }
+  chip.node.hidden = false
+  const value = missionValue(open.id, summary)
+  chip.update(missionText(open), `${Math.min(value, open.target)}/${open.target}`, value >= open.target)
 }
 
 function hudCoinWorldPos(): { x: number; y: number } {
@@ -305,33 +412,38 @@ function hudCoinWorldPos(): { x: number; y: number } {
   return { x: (sx - view.offsetX) / view.scale, y: (sy - view.offsetY) / view.scale }
 }
 
+function vibrate(pattern: number | number[]): void {
+  if (navigator.vibrate) navigator.vibrate(pattern)
+}
+
 // ---------- Events -> juice ----------
 
 function react(events: RunEvent[]): void {
+  const playing = mode === 'run'
   for (const e of events) {
     switch (e.type) {
       case 'loop': {
         const big = e.multiplier >= 3
-        fx.flash(e.polygon, 'gold', big ? 0.6 : 0.45)
-        fx.ring(e.centre, 10, 90 + e.multiplier * 20, '#ffe08a', 0.5, 4)
-        fx.burst(e.centre, 14 + e.multiplier * 5, '#fff2c0', 260, 'spark', 2.6)
+        fx.flash(e.polygon, 'gold', big ? 0.7 : 0.5)
+        fx.ring(e.centre, 10, 90 + e.multiplier * 20, '#ffe08a', 0.55, 4)
+        if (big) fx.ring(e.centre, 20, 150 + e.multiplier * 20, '#fff2c0', 0.8, 2)
+        fx.burst(e.centre, 14 + e.multiplier * 6, '#fff2c0', 260, 'spark', 2.6)
         fx.addTrauma(0.18 + e.multiplier * 0.09)
-        if (big) fx.hitStop = 0.06
+        if (big && !fx.reduceMotion) fx.hitStop = 0.06
         const target = hudCoinWorldPos()
         e.items.forEach((item, i) => {
           fx.burst(item, 3, '#ffe9a8', 90, 'spark', 1.6)
           fx.flyers.push({ kind: item.kind, from: { x: item.x, y: item.y }, to: target, t: 0, delay: 0.08 + i * 0.03, duration: 0.55, arrived: false })
         })
-        fx.popup({ x: e.centre.x, y: e.centre.y + 6 }, `+${e.gained}`, 26, '#fff6d6', 0.05)
-        if (e.multiplier > 1) fx.popup({ x: e.centre.x, y: e.centre.y - 26 }, `×${e.multiplier}`, 20 + e.multiplier * 6, e.multiplier >= 5 ? '#ffd86b' : e.multiplier >= 3 ? '#ffe9a8' : '#bff3ff', 0, 1.1)
+        fx.popup({ x: e.centre.x, y: e.centre.y + 8 }, `+${e.gained}`, 26, '#fff6d6', 0.05)
+        if (e.multiplier > 1) fx.popup({ x: e.centre.x, y: e.centre.y - 24 }, `×${e.multiplier}`, 22 + e.multiplier * 6, e.multiplier >= 5 ? '#ffd86b' : e.multiplier >= 3 ? '#ffe9a8' : '#bff3ff', 0, 1.1)
         sound.collect(e.items.length, e.multiplier)
-        if (navigator.vibrate) navigator.vibrate(big ? [18, 30, 24] : 12)
-        if (mode === 'run' && !runLoopSeen) {
-          runLoopSeen = true
-          hint.replaceChildren()
-          if (!firstLoopRecorded) {
-            firstLoopRecorded = true
-            playtest.firstLoop()
+        if (playing) {
+          vibrate(big ? [18, 30, 24] : 12)
+          if (e.multiplier >= 5) platform.happytime()
+          if (!runLoopSeen) {
+            runLoopSeen = true
+            hint.replaceChildren()
           }
         }
         break
@@ -341,7 +453,6 @@ function react(events: RunEvent[]): void {
         sound.emptyLoop()
         break
       case 'collapse':
-        collapses += 1
         fx.flash(e.polygon, 'water', 1.1)
         fx.ring(e.centre, 6, 70, '#9fd8ff', 0.8, 2)
         fx.ring(e.centre, 6, 110, '#9fd8ff', 1.1, 1.5)
@@ -349,17 +460,17 @@ function react(events: RunEvent[]): void {
         fx.popup(e.centre, t('iceCollapsed'), 18, '#cfe9ff', 0, 1.2)
         fx.addTrauma(0.45)
         sound.collapse()
-        if (navigator.vibrate) navigator.vibrate([40, 40, 40])
+        if (playing) vibrate([40, 40, 40])
         break
       case 'trailBreak':
         fx.shatter(e.trail, trailColor(run.streak))
         fx.burst(e.at, 10, '#e8f6ff', 140, 'snow', 2)
         fx.addTrauma(0.22)
         sound.shatter()
-        if (navigator.vibrate) navigator.vibrate(20)
+        if (playing) vibrate(20)
         break
       case 'fall':
-        fx.burst(e.at, 18, '#e8f6ff', 160, 'snow', 2.4)
+        fx.burst(e.at, 18, e.cause === 'hole' ? '#9fd8ff' : '#e8f6ff', 160, e.cause === 'hole' ? 'bubble' : 'snow', 2.4)
         fx.addTrauma(0.35)
         sound.fall()
         break
@@ -373,19 +484,34 @@ function react(events: RunEvent[]): void {
       case 'hazardIn':
         fx.ring(e.hazard, 4, 40, '#ffffff', 0.6, 2)
         break
+      case 'relicIn':
+        fx.ring(e.item, 10, 120, '#ffd58a', 1.2, 2)
+        fx.ring(e.item, 10, 80, '#ffd58a', 0.9, 3)
+        if (playing) {
+          fx.popup({ x: e.item.x, y: e.item.y - 36 }, t('relicSurfaced'), 15, '#ffe9b8', 0, 1.6)
+          sound.relicIn()
+        }
+        break
+      case 'gustWarn':
+        if (playing) {
+          fx.popup({ x: run.skater.x, y: run.skater.y - 40 }, t('gust'), 16, '#e6f6ff', 0, 1)
+          sound.gust()
+        }
+        break
       case 'passOver':
         // Skating over a treasure does nothing: wobble it and draw the circle that would catch it.
         fx.ring(e.item, TURN_RADIUS * 0.5, TURN_RADIUS + 6, '#bff3ff', 0.9, 2, true)
-        if (mode === 'run' && progress.runsPlayed < 2 && !runLoopSeen) fx.popup({ x: e.item.x, y: e.item.y - 30 }, t('circleIt'), 15, '#dff6ff', 0, 1.1)
+        if (playing && progress.runsPlayed < 2 && !runLoopSeen) fx.popup({ x: e.item.x, y: e.item.y - 30 }, t('circleIt'), 15, '#dff6ff', 0, 1.1)
         sound.tick()
         break
       case 'spawn':
         break
       case 'end':
-        if (mode === 'run') {
+        if (playing) {
           mode = 'ending'
           endingTimer = 0.9
           releaseAll()
+          platform.gameplayStop()
           sound.end()
         }
         break
@@ -433,6 +559,9 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const
   })
 }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+// Keep the portal page from scrolling or zooming under the game.
+addEventListener('touchmove', (e) => e.preventDefault(), { passive: false })
+addEventListener('wheel', (e) => e.preventDefault(), { passive: false })
 
 const STEER_KEYS = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'Enter'])
 addEventListener('keydown', (e) => {
@@ -440,8 +569,15 @@ addEventListener('keydown', (e) => {
     if (mode === 'run') pause()
     return
   }
-  if (mode !== 'run' || !STEER_KEYS.has(e.code)) return
+  if (mode !== 'run' || !STEER_KEYS.has(e.code)) {
+    if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && e.target === document.body) e.preventDefault()
+    return
+  }
   e.preventDefault()
+  if (!usedKeyboard) {
+    usedKeyboard = true
+    if (!run.started && !platform.device()) hint.replaceChildren(steerHint(progress.settings.control, true))
+  }
   keys.add(e.code)
   setSteer()
 })
@@ -459,9 +595,11 @@ document.addEventListener('visibilitychange', () => {
     sound.suspend()
   } else sound.resume()
 })
-// Audio may only start after a gesture; the first tap anywhere starts the music.
-addEventListener('pointerdown', () => sound.unlock(), { once: true })
+// Audio may only start after a gesture (iOS needs resume() inside the gesture itself).
+addEventListener('pointerdown', () => sound.unlock())
+addEventListener('touchend', () => sound.unlock())
 addEventListener('keydown', () => sound.unlock(), { once: true })
+reducedMotion.addEventListener('change', () => applySettings(progress.settings))
 
 addEventListener('resize', () => {
   if (mode === 'title') {
@@ -485,12 +623,10 @@ let skatingSprayClock = 0
 function frame(now: number): void {
   const realDt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
-  fps = fps * 0.95 + (1 / Math.max(realDt, 0.001)) * 0.05
-  playtest.tick()
 
   if (mode === 'run' || mode === 'title') {
     if (fx.hitStop <= 0) {
-      const steer = mode === 'title' ? () => botInput(run, botMemory, 'one-button') : () => input
+      const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : () => input
       react(advance(run, realDt, steer))
     }
     if (mode === 'run' && run.started && !wasStarted) {
@@ -511,8 +647,7 @@ function frame(now: number): void {
     skatingSprayClock = 0
     fx.spray(s, s.heading, -s.turning)
   }
-  if (mode === 'run') sound.skate(true, s.turning !== 0)
-  else sound.skate(false, false)
+  sound.skate(mode === 'run', s.turning !== 0)
 
   fx.update(realDt)
   const arrivals = fx.collectArrivals().length
@@ -527,46 +662,22 @@ function frame(now: number): void {
   if (fx.flyers.length === 0) shownCoins = run.coins
   if (mode === 'run' || mode === 'ending' || mode === 'paused') updateHud()
 
-  scene.draw(ctx, run, view, fx, now / 1000)
-  if (debug) drawDebug()
+  scene.draw(ctx, run, view, fx, now / 1000, {
+    outfit: outfitById(progress.outfit),
+    guide: mode !== 'title' && progress.runsPlayed === 0 && !daily,
+    reduceMotion: reducedMotion.matches,
+  })
   requestAnimationFrame(frame)
 }
 
-let debugClock = 0
-function drawDebug(): void {
-  debugClock += 1
-  if (debugClock % 15 !== 0) return
-  const s = playtest.stats
-  const avgRun = s.runs ? Math.round(s.totalRunSeconds / s.runs) : 0
-  const last = s.recentRuns[s.recentRuns.length - 1]
-  const minutes = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`
-  debugPanel.hidden = false
-  debugPanel.innerHTML = [
-    `<b>Playtest</b> · ${progress.settings.control}`,
-    `session #${s.sessions} · ${minutes(playtest.sessionSeconds)} · runs ${playtest.sessionRuns}`,
-    `all sessions ${minutes(s.totalSessionSeconds)} · runs ${s.runs} (avg ${avgRun}s)`,
-    `first loop ${s.firstLoopSeconds ?? '–'}s after load`,
-    last ? `last run: ${last.coins}c, ${last.loops} loops, ${last.breaks} breaks, ${last.collapses} cracks, best ${last.bestLoop}` : 'no runs yet',
-    `lake ${lakeById(progress.lake).id} · coins ${progress.coins} · fps ${Math.round(fps)}`,
-    // Buttons only between runs, so the panel never swallows a steering tap.
-    mode === 'run' ? '' : '<button data-act="copy">Copy JSON</button><button data-act="coins">+200 coins</button><button data-act="reset">Reset all</button>',
-  ].join('<br>')
+async function boot(): Promise<void> {
+  await platform.init()
+  setLocale(platform.locale())
+  sound.silence('portal', platform.forcedMute())
+  platform.onForcedMuteChange((muted) => sound.silence('portal', muted))
+  goTitle()
+  platform.loadingStop()
+  requestAnimationFrame(frame)
 }
 
-debugPanel.addEventListener('click', (e) => {
-  const act = (e.target as HTMLElement).dataset.act
-  if (act === 'copy') void navigator.clipboard?.writeText(JSON.stringify({ stats: playtest.stats, progress }, null, 2))
-  if (act === 'coins') {
-    persist({ ...progress, coins: progress.coins + 200 })
-    if (mode === 'title') goTitle()
-  }
-  if (act === 'reset') {
-    playtest.reset()
-    persist(defaultProgress())
-    applySettings(progress.settings)
-    goTitle()
-  }
-})
-
-goTitle()
-requestAnimationFrame(frame)
+void boot()

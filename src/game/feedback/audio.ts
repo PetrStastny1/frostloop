@@ -1,4 +1,4 @@
-/** Synthesised sound, so the prototype ships with no audio files. */
+/** Synthesised sound and music, so the game ships with no audio files. */
 const BEAT = 60 / 84
 /** Am9, Fmaj7, C(add9), G6 as MIDI notes: bass root first, then the chord tones the arpeggio walks. */
 const PROGRESSION = [
@@ -22,6 +22,14 @@ export class Sound {
   private eighth = 0
   /** 0 calm, 1 adds a high sparkle layer while a loop streak is running. */
   intensity = 0
+  /** Reasons to stay silent regardless of settings: an ad is playing, the portal asks for silence. */
+  private silencedBy = new Set<string>()
+
+  silence(reason: string, on: boolean): void {
+    if (on) this.silencedBy.add(reason)
+    else this.silencedBy.delete(reason)
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(this.silencedBy.size ? 0 : 0.55, this.ctx.currentTime, 0.03)
+  }
 
   /** Must be called from a user gesture. */
   unlock(): void {
@@ -31,7 +39,7 @@ export class Sound {
     }
     this.ctx = new AudioContext()
     this.master = this.ctx.createGain()
-    this.master.gain.value = 0.55
+    this.master.gain.value = this.silencedBy.size ? 0 : 0.55
     const comp = this.ctx.createDynamicsCompressor()
     this.master.connect(comp).connect(this.ctx.destination)
     this.startScrape()
@@ -223,5 +231,22 @@ export class Sound {
 
   tick(): void {
     this.tone(1760, 0, 0.05, 0.05, 'square')
+  }
+
+  /** A relic surfaces somewhere on the lake: a soft bell so the player looks for it. */
+  relicIn(): void {
+    ;[1567.98, 2093].forEach((f, i) => this.tone(f, i * 0.12, 0.9, 0.05, 'sine'))
+  }
+
+  relicCaught(): void {
+    ;[783.99, 987.77, 1174.66, 1567.98, 1975.53].forEach((f, i) => this.tone(f, 0.15 + i * 0.07, 0.8, 0.07, 'triangle'))
+  }
+
+  gust(): void {
+    this.noise(0, 1.4, 0.35, 600, 0.4)
+  }
+
+  mission(): void {
+    ;[523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.tone(f, i * 0.08, 0.6, 0.08, 'triangle'))
   }
 }

@@ -86,6 +86,8 @@ export class Fx {
   private shakeClock = 0
   reduceFlash = false
   shakeStrength = 1
+  /** prefers-reduced-motion: fewer particles and no hit-stop. */
+  reduceMotion = false
 
   addTrauma(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount)
@@ -99,7 +101,10 @@ export class Fx {
   }
 
   burst(at: Vec, count: number, color: string, speed: number, kind: Particle['kind'] = 'spark', size = 2.4): void {
-    for (let i = 0; i < count; i++) {
+    // A cap keeps the frame budget on slow phones when several loops close at once.
+    const room = Math.max(0, 260 - this.particles.length)
+    const n = Math.min(room, this.reduceMotion ? Math.ceil(count / 3) : count)
+    for (let i = 0; i < n; i++) {
       const angle = Math.random() * Math.PI * 2
       const v = speed * (0.35 + Math.random() * 0.65)
       const max = 0.35 + Math.random() * 0.45
@@ -121,6 +126,7 @@ export class Fx {
   }
 
   spray(at: Vec, heading: number, side: number): void {
+    if (this.particles.length > 260) return
     const angle = heading + side * (Math.PI / 2) + (Math.random() - 0.5) * 0.8
     const v = 40 + Math.random() * 60
     const max = 0.3 + Math.random() * 0.3
@@ -253,13 +259,41 @@ export class Fx {
         ctx.strokeStyle = `rgba(160, 210, 255, ${0.5 * k})`
         ctx.lineWidth = 2
         ctx.stroke()
-      } else {
+      } else if (f.tone === 'gold') {
+        // The hero moment (STYLE.md): warm fill, a thick glowing rim and a bright core line.
         ctx.globalCompositeOperation = 'lighter'
         const strength = this.reduceFlash ? 0.35 : 1
-        const fill = f.tone === 'gold' ? `rgba(255, 196, 64, ${0.42 * k * strength})` : `rgba(140, 220, 255, ${0.18 * k})`
+        let cx = 0
+        let cy = 0
+        for (const p of f.polygon) {
+          cx += p.x
+          cy += p.y
+        }
+        cx /= f.polygon.length
+        cy /= f.polygon.length
+        const reach = Math.max(...f.polygon.map((p) => Math.hypot(p.x - cx, p.y - cy)))
+        const fill = ctx.createRadialGradient(cx, cy, reach * 0.1, cx, cy, reach * 1.2)
+        fill.addColorStop(0, `rgba(255, 214, 110, ${0.5 * k * strength})`)
+        fill.addColorStop(1, `rgba(255, 170, 50, ${0.18 * k * strength})`)
         ctx.fillStyle = fill
         ctx.fill()
-        ctx.strokeStyle = f.tone === 'gold' ? `rgba(255, 236, 170, ${k})` : `rgba(170, 230, 255, ${0.6 * k})`
+        ctx.lineJoin = 'round'
+        for (const [width, alpha] of [
+          [26, 0.12],
+          [12, 0.35],
+        ] as const) {
+          ctx.strokeStyle = `rgba(255, 196, 80, ${alpha * k * strength})`
+          ctx.lineWidth = width
+          ctx.stroke()
+        }
+        ctx.strokeStyle = `rgba(255, 246, 216, ${k})`
+        ctx.lineWidth = 2.6 + 2 * k
+        ctx.stroke()
+      } else {
+        ctx.globalCompositeOperation = 'lighter'
+        ctx.fillStyle = `rgba(140, 220, 255, ${0.18 * k})`
+        ctx.fill()
+        ctx.strokeStyle = `rgba(170, 230, 255, ${0.6 * k})`
         ctx.lineWidth = 3 + 5 * k
         ctx.lineJoin = 'round'
         ctx.stroke()
