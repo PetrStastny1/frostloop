@@ -18,10 +18,15 @@ import { createRng } from '../src/game/logic/rng.ts'
 import { createRun, step, type Item, type RunEvent, type RunState, type SteerInput } from '../src/game/logic/run.ts'
 
 /**
- * 'follow': the default, hold-to-steer toward the finger (touch) or cursor (mouse); the bot names a point on the
- * ice. 'drag': the floating stick option; the bot names a direction.
+ * 'touch': the default on phones, hold-to-steer. The camera holds the skater in place on screen, so a thumb is a
+ * direction from him at thumb distance: the bot names a direction and the thumb sits THUMB_REACH units that way,
+ * re-read every step as the skater moves (the point on the ice under a still thumb moves with him).
+ * 'follow': the same scheme with a mouse on the whole lake (still camera): the bot names a point on the ice.
+ * 'drag': the floating stick option; the bot names a direction.
  */
-type Scheme = 'one-button' | 'two-halves' | 'follow' | 'drag'
+type Scheme = 'one-button' | 'two-halves' | 'touch' | 'follow' | 'drag'
+/** Hold-to-steer on a phone: how far from the skater (world units) the thumb usually rests. */
+const THUMB_REACH = 170
 /** A finger that lands within this many units of where it already rests is not a new decision. */
 const SAME_SPOT = 16
 /** A thumb turned less than this (radians) is not a new decision; also the spread of where it ends up. */
@@ -59,6 +64,12 @@ function humanInput(player: Player, seed: number, scheme: Scheme) {
     if (a.aim !== undefined && b.aim !== undefined) return Math.abs(a.aim - b.aim) > STICK_STEP
     return a.target !== undefined && b.target !== undefined && Math.hypot(a.target.x - b.target.x, a.target.y - b.target.y) > SAME_SPOT
   }
+  // Hold-to-steer on a phone: the thumb rests THUMB_REACH units from the skater in the chosen direction.
+  const thumb = (state: RunState, input: SteerInput): SteerInput => {
+    if (scheme !== 'touch' || input.aim === undefined) return input
+    const s = state.skater
+    return { left: false, right: false, coast: true, direct: true, target: { x: s.x + Math.cos(input.aim) * THUMB_REACH, y: s.y + Math.sin(input.aim) * THUMB_REACH } }
+  }
   return (state: RunState): SteerInput => {
     const helped = (state.setup.assist ?? 0) >= 0.5
     const wanted =
@@ -66,10 +77,10 @@ function humanInput(player: Player, seed: number, scheme: Scheme) {
         ? player.style === 'trace' && !helped
           ? botTraceInput(state, memory)
           : botFollowInput(state, memory)
-        : scheme === 'drag'
+        : scheme === 'drag' || scheme === 'touch'
           ? botStickInput(state, memory)
           : botInput(state, memory, scheme)
-    if (!state.started) return wanted
+    if (!state.started) return thumb(state, wanted)
     if (state.time >= nextLook && changed(wanted, decided)) {
       nextLook = state.time + every * (0.7 + random() * 0.6)
       decided = wanted
@@ -81,7 +92,7 @@ function humanInput(player: Player, seed: number, scheme: Scheme) {
       pending.push({ at: state.time + Math.max(0.03, mean + jitter * gauss()), input: landed })
     }
     while (pending.length > 0 && pending[0].at <= state.time) applied = pending.shift()!.input
-    return applied
+    return thumb(state, applied)
   }
 }
 
@@ -261,7 +272,9 @@ const PLAYERS: Player[] = [
   { label: 'slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20)', mean: 0.32, jitter: 0.1, every: 0.25, spread: 20, style: 'trace' },
   { label: 'holder (critic: cursor on the richest group, 0.2 s, ±15)', mean: 0.2, jitter: 0.05, every: 0.2, spread: 15, style: 'hold' },
 ]
-const SCHEMES = (process.env.SCHEMES?.split(',') ?? ['follow', 'drag', 'two-halves']) as Scheme[]
+const ONLY = process.env.PLAYERS?.split(',').map(Number)
+if (ONLY) PLAYERS.splice(0, PLAYERS.length, ...PLAYERS.filter((_, i) => ONLY.includes(i)))
+const SCHEMES = (process.env.SCHEMES?.split(',') ?? ['touch', 'follow', 'drag', 'two-halves']) as Scheme[]
 
 if (section === 'all' || section === 'first') {
   for (const [label, width, height] of [['phone 390×844', 500, 960], ['phone 360×740', 500, 940], ['desktop', 900, 500]] as const) {

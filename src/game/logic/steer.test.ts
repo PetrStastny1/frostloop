@@ -111,6 +111,22 @@ test('joystick steering starts the run and points the skater where the stick poi
   assert.ok(Math.abs(angleBetween(state.skater.heading, 0)) < 0.05, 'heading settles on the stick')
 })
 
+test('hold-to-steer on touch (direct): with the orbit help on, a thumb held ahead of the skater keeps him straight on it', () => {
+  const state = pondRun(1)
+  state.items = []
+  // The camera keeps the thumb a fixed distance from the skater, up and to his right: he turns to it and holds the line.
+  const thumb = (s: RunState) => ({ x: s.skater.x + 60, y: s.skater.y - 160 })
+  runFor(state, 1.5, (s) => ({ left: false, right: false, target: thumb(s), coast: true, direct: true }))
+  const want = Math.atan2(-160, 60)
+  assert.ok(Math.abs(angleBetween(state.skater.heading, want)) < 0.05, `heading ${state.skater.heading.toFixed(2)}`)
+  assert.ok(Math.abs(state.skater.turning) < 0.05, 'no endless curve from the orbit help')
+  // Without direct the orbit help would aim him off the thumb and he would keep curving.
+  const helped = pondRun(1)
+  helped.items = []
+  runFor(helped, 1.5, (s) => ({ left: false, right: false, target: thumb(s), coast: true }))
+  assert.ok(Math.abs(angleBetween(helped.skater.heading, want)) > 0.2)
+})
+
 test('without the orbit help a still finger is not circled for the player: the skater runs over it', () => {
   const state = pondRun(0)
   state.items = []

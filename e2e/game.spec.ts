@@ -148,7 +148,7 @@ test.describe('phone, portrait, touch', () => {
     await expect(older.getByTestId('opt-drag')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('a held finger steers the skater toward it, the camera keeps him clear of the finger, and on him the heading holds', async ({ page }) => {
+  test('a held finger steers the skater toward it, the camera keeps him clear of the finger, and on him nothing flips', async ({ page }) => {
     const errors = watchErrors(page)
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SAVE, save({ version: 4, runsPlayed: 8, settings: { control: 'follow', shake: 1, sound: false, music: false, reduceFlash: false } })] as const)
     await page.goto('/')
@@ -176,7 +176,7 @@ test.describe('phone, portrait, touch', () => {
     expect(Math.cos(s.heading), 'heading right').toBeGreaterThan(0.2)
     expect(Math.sin(s.heading), 'heading down').toBeGreaterThan(0.2)
     expect(closest, 'never under the thumb').toBeGreaterThan(120)
-    // Finger kept on the skater (the dead zone): no flip, he straightens out and skates on.
+    // Finger kept on the skater (the dead zone): no flip, he carries on as with the finger lifted.
     let on = s
     for (let i = 0; i < 12; i++) {
       await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: on.x, y: on.y, id: 1 }] })
@@ -189,8 +189,7 @@ test.describe('phone, portrait, touch', () => {
       await page.waitForTimeout(40)
       on = await skater()
     }
-    expect(Math.abs(on.turning)).toBeLessThan(0.05)
-    expect(Math.abs(on.heading - before.heading)).toBeLessThan(0.05)
+    expect(Math.abs(on.turning - before.turning)).toBeLessThan(0.05)
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     expect(errors).toEqual([])
   })

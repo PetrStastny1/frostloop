@@ -85,6 +85,8 @@ interface View {
   fit: CameraFit
   /** The camera this frame: the fit's base moved along the lake by the follow. */
   camera: Projection
+  /** Touch layout: the camera follows the skater (false: the whole lake in view, a still camera). */
+  follows: boolean
   tx: number
   tz: number
   /** Overlay canvas pixels per CSS px. */
@@ -198,7 +200,7 @@ function fitView(state: RunState): View {
   // Touch: start on the skater rather than easing over from the far shore.
   const start = followTarget(fit, state.skater)
   const camera = fit.base.withTarget(start.tz, start.tx)
-  return { fit, camera, tx: start.tx, tz: start.tz, dpr, itemScale: centre.scale < 0.9 ? 1.3 : 1 }
+  return { fit, camera, follows: !(title || !touch), tx: start.tx, tz: start.tz, dpr, itemScale: centre.scale < 0.9 ? 1.3 : 1 }
 }
 
 function createAttractRun(): RunState {
@@ -649,7 +651,7 @@ function react(events: RunEvent[]): void {
 
 /** Finger steering on touch: CSS px between the fingertip and the point the skater steers to. */
 const TOUCH_LIFT = 40
-/** Hold-to-steer: a finger or cursor this close (CSS px) to the skater on screen keeps his heading. */
+/** Hold-to-steer: a finger or cursor this close (CSS px) to the skater on screen changes nothing, as if lifted. */
 const STEER_DEAD_ZONE = 36
 /** Joystick thumb travel (CSS px) below which the stick counts as centred. */
 const STICK_DEAD_ZONE = 12
@@ -690,6 +692,9 @@ function setSteer(): void {
     next.coast = true
     const point = finger ?? (mouse && mouseSteers ? mouse : null)
     if (point) towardPoint(next, point)
+    // A thumb is a direction (the camera keeps him clear of it); the cursor on the still desktop lake is a spot
+    // he can reach and circle, so the orbit help of the first runs stays for the mouse.
+    if (finger && view.follows) next.direct = true
   } else if (scheme === 'drag') {
     // Option: drag anywhere and the skater turns the way the thumb drags. Mouse: as the default.
     next.coast = true
@@ -708,17 +713,15 @@ function setSteer(): void {
 }
 
 /**
- * Hold-to-steer toward a screen point. On the skater (within STEER_DEAD_ZONE px) the heading is kept;
- * elsewhere the skater turns toward the point on the ice under it, with the usual turn limits and orbit help.
+ * Hold-to-steer toward a screen point. On the skater (within STEER_DEAD_ZONE px) he carries on as with the finger
+ * lifted, on the curve he is carving; elsewhere he turns toward the point on the ice under it, with the usual
+ * turn limits and orbit help.
  */
 function towardPoint(next: SteerInput, point: { x: number; y: number }): void {
   next.press = true
   const s = run.skater
   const at = view.camera.toScreen(s.x, s.y)
-  if (Math.hypot(point.x - at.x, point.y - at.y) < STEER_DEAD_ZONE) {
-    next.aim = s.heading
-    return
-  }
+  if (Math.hypot(point.x - at.x, point.y - at.y) < STEER_DEAD_ZONE) return
   next.target = toWorld(point.x, point.y)
   cue = next.target
 }

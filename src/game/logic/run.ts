@@ -49,6 +49,11 @@ export interface SteerInput {
   coast?: boolean
   /** A finger is down (drag steering with the thumb still resting): enough to start the run. */
   press?: boolean
+  /**
+   * Hold-to-steer on touch: the camera keeps the skater ahead of the thumb, so the target only gives the direction
+   * and is never reached. The orbit help (which circles a point the skater can reach) is left out.
+   */
+  direct?: boolean
 }
 
 export interface Item extends Vec {
@@ -331,7 +336,7 @@ function turnFor(state: RunState, input: SteerInput): number {
       if (towards || state.time > TUTORIAL_TAKEOVER) return followTurn(s, guide, s.turning, STEP, FOLLOW_ORBIT)
     }
   }
-  if (input.target) return followTurn(s, input.target, s.turning, STEP, FOLLOW_ORBIT * Math.max(0, Math.min(1, state.setup.assist ?? 0)))
+  if (input.target) return followTurn(s, input.target, s.turning, STEP, input.direct ? 0 : FOLLOW_ORBIT * Math.max(0, Math.min(1, state.setup.assist ?? 0)))
   if (input.aim !== undefined) return aimTurn(s.heading, input.aim, s.turning, STEP)
   return input.coast ? s.turning : 0
 }
