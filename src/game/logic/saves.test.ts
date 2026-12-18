@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { defaultProgress, migrate } from './progress.ts'
+import { applyRun, defaultProgress, isLakeUnlocked, migrate, unlockedLakes } from './progress.ts'
 
 /** Saves written by the game logic of earlier commits (see the commit in each file name). */
 const fixture = (name: string): unknown => JSON.parse(readFileSync(new URL(`./saves/${name}.json`, import.meta.url), 'utf8'))
@@ -43,6 +43,47 @@ test('historical saves keep the daily streak', () => {
   assert.deepEqual(migrate(fixture('v1-938793f')).daily, defaultProgress().daily)
 })
 
+test('lakes a historical save had open stay open after migration', () => {
+  const v1 = migrate(fixture('v1-938793f'))
+  assert.deepEqual(v1.unlocked, ['pond', 'mountain'], 'version 1: both pond missions opened the mountain')
+  assert.equal(v1.lake, 'mountain')
+  for (const name of ['v2-2e36599', 'v3-e3fd391', 'v4-de56980']) {
+    const progress = migrate(fixture(name))
+    assert.deepEqual(progress.unlocked, ['pond', 'mountain', 'forest'], name)
+    assert.deepEqual(unlockedLakes(progress), ['pond', 'mountain', 'forest'], name)
+    assert.equal(progress.lake, 'forest', name)
+  }
+})
+
+test('a version 1 lake whose opener moved in version 2 stays open', () => {
+  const progress = migrate({ version: 1, missions: ['pond-loop5', 'pond-earn40', 'mountain-loop8', 'mountain-streak4'], lake: 'fjord' })
+  assert.equal(isLakeUnlocked(progress, 'fjord'), true)
+  assert.equal(progress.lake, 'fjord')
+  assert.equal(isLakeUnlocked(progress, 'forest'), false, 'no lake the save never had is given away')
+})
+
+test('stored open lakes survive a stricter rule and later runs', () => {
+  const opened = migrate({ ...defaultProgress(), unlocked: ['pond', 'mountain', 'forest', 'nowhere'], lake: 'forest' })
+  assert.deepEqual(opened.unlocked, ['pond', 'mountain', 'forest'])
+  assert.equal(opened.lake, 'forest')
+  const after = applyRun(opened, {
+    lake: 'forest',
+    coins: 5,
+    loops: 1,
+    breaks: 0,
+    collapses: 0,
+    bestLoop: 1,
+    bestStreak: 0,
+    cleanLoops: 0,
+    caught: { coin: 0, gem: 0, amber: 0, orb: 0, fish: 0, relic: 0 },
+    relics: [],
+    daily: null,
+  })
+  assert.deepEqual(after.progress.unlocked, ['pond', 'mountain', 'forest'])
+  assert.deepEqual(after.unlocked, [], 'nothing is announced as newly opened')
+  assert.deepEqual(migrate(JSON.parse(JSON.stringify(after.progress))).unlocked, ['pond', 'mountain', 'forest'])
+})
+
 test('a malformed save never throws and every field recovers on its own', () => {
   const v4 = fixture('v4-de56980') as Record<string, unknown>
   const hostile: unknown[] = [
@@ -55,8 +96,9 @@ test('a malformed save never throws and every field recovers on its own', () => 
     -5,
   ]
   for (const bad of hostile) {
-    for (const field of ['coins', 'runsPlayed', 'bestRun', 'upgrades', 'missions', 'lake', 'bestByLake', 'topRuns', 'relics', 'outfit', 'outfits', 'trail', 'trails', 'daily', 'settings']) {
+    for (const field of ['coins', 'runsPlayed', 'bestRun', 'upgrades', 'missions', 'lake', 'bestByLake', 'topRuns', 'relics', 'outfit', 'outfits', 'trail', 'trails', 'daily', 'settings', 'unlocked']) {
       assert.doesNotThrow(() => migrate({ ...v4, [field]: bad }), `${field}: ${JSON.stringify(bad)}`)
+      assert.doesNotThrow(() => migrate({ ...v4, version: 5, [field]: bad }), `v5 ${field}: ${JSON.stringify(bad)}`)
     }
   }
   const progress = migrate({ ...v4, coins: { toString: null }, upgrades: { blade: { toString: null }, speed: '3', stamina: 1e300 } })

@@ -51,7 +51,7 @@ export interface DailyRecord {
 }
 
 export interface Progress {
-  version: 4
+  version: 5
   coins: number
   upgrades: Record<UpgradeId, number>
   missions: string[]
@@ -68,6 +68,8 @@ export interface Progress {
   trails: TrailId[]
   daily: DailyRecord
   settings: Settings
+  /** Lakes the player has opened, kept so a later change of the unlock rule never closes one again. */
+  unlocked: LakeId[]
 }
 
 export interface RunSummary {
@@ -87,7 +89,7 @@ export interface RunSummary {
 
 export function defaultProgress(): Progress {
   return {
-    version: 4,
+    version: 5,
     coins: 0,
     upgrades: { blade: 0, speed: 0, stamina: 0 },
     missions: [],
@@ -103,6 +105,7 @@ export function defaultProgress(): Progress {
     trails: ['frost'],
     daily: { day: null, best: 0, lastDone: null, streak: 0 },
     settings: { control: 'follow', shake: 1, sound: true, music: true, reduceFlash: false },
+    unlocked: ['pond'],
   }
 }
 
@@ -125,10 +128,15 @@ export function withTopRun(runs: readonly number[], coins: number): number[] {
   return [...runs, coins].sort((a, b) => b - a).slice(0, SCORED_RUNS)
 }
 
-/** A lake opens with two missions and two stars on the lake before it. */
-export function isLakeUnlocked(progress: Progress, id: LakeId): boolean {
+/** The current rule: a lake opens with two missions and two stars on the lake before it. */
+function earnsUnlock(progress: Progress, id: LakeId): boolean {
   const unlockedBy = lakeById(id).unlockedBy
   return unlockedBy === null || (completedOn(progress, unlockedBy) >= MISSIONS_TO_UNLOCK && lakeStars(progress, unlockedBy) >= STARS_TO_UNLOCK)
+}
+
+/** Once opened, a lake stays open. */
+export function isLakeUnlocked(progress: Progress, id: LakeId): boolean {
+  return progress.unlocked.includes(id) || earnsUnlock(progress, id)
 }
 
 export function unlockedLakes(progress: Progress): LakeId[] {
@@ -316,6 +324,7 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
     daily,
   }
   const unlocked = LAKES.filter((l) => !isLakeUnlocked(progress, l.id) && isLakeUnlocked(next, l.id)).map((l) => l.id)
+  next.unlocked = unlockedLakes(next)
   const { progress: withOutfits, granted } = grantEarnedOutfits(next)
   // A new lake becomes the next destination, so "skate" leads there without visiting the lake menu.
   const destination = unlocked[unlocked.length - 1] ?? withOutfits.lake
@@ -430,20 +439,46 @@ function migrateSettings(saved: unknown, version: number): Settings {
   }
 }
 
+/** Version 1 had three lakes, each opened by both missions of the one before, under their old ids. */
+const V1_UNLOCKS: Partial<Record<LakeId, readonly string[]>> = {
+  mountain: ['pond-loop5', 'pond-earn40'],
+  fjord: ['mountain-loop8', 'mountain-streak4'],
+}
+
+/** Versions 2–4 asked for two missions on the lake before (version 4 also for two stars). */
+const LEGACY_MISSIONS_TO_UNLOCK = 2
+const LEGACY_STARS_TO_UNLOCK = 2
+
 /**
- * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Version 4 opens lakes by
- * missions and stars and drops the coin missions, so lakes re-open under the new rule (no build with an older
- * save format was released).
+ * Lakes a save had open under the rules of the build that wrote it. Missions done on a lake prove it was open;
+ * the missions are counted under their saved ids, because version 4 dropped the coin missions that opened lakes.
+ */
+function historicalUnlocks(saved: SavedFields, version: number, progress: Progress): LakeId[] {
+  const missions = strings(saved.missions)
+  const doneOn = (lake: LakeId) => missions.filter((m) => m.startsWith(`${lake}-`)).length
+  if (version === 5) return strings(saved.unlocked).filter(isLakeId)
+  return LAKES.filter((lake) => {
+    if (doneOn(lake.id) > 0) return true
+    if (version === 1) return V1_UNLOCKS[lake.id]?.every((m) => missions.includes(m)) === true
+    const before = lake.unlockedBy
+    if (before === null || doneOn(before) < LEGACY_MISSIONS_TO_UNLOCK) return false
+    return version < 4 || lakeStars(progress, before) >= LEGACY_STARS_TO_UNLOCK
+  }).map((lake) => lake.id)
+}
+
+/**
+ * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Every lake a save had open
+ * stays open; from version 5 the open lakes are stored, before that they come from the rules of the time.
  */
 export function migrate(raw: unknown): Progress {
   const base = defaultProgress()
   if (!isRecord(raw)) return base
   const version = raw.version
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) return base
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) return base
   const outfits = strings(raw.outfits).filter((o): o is OutfitId => o !== 'classic' && OUTFITS.some((x) => x.id === o))
   const trails = strings(raw.trails).filter((t): t is TrailId => t !== 'frost' && TRAILS.some((x) => x.id === t))
   const progress: Progress = {
-    version: 4,
+    version: 5,
     coins: count(raw.coins),
     upgrades: migrateUpgrades(raw.upgrades),
     missions: [...new Set(strings(raw.missions).map((m) => LEGACY_MISSIONS[m] ?? m))].filter((m) => MISSIONS.some((x) => x.id === m)),
@@ -459,7 +494,10 @@ export function migrate(raw: unknown): Progress {
     trail: trails.find((t) => t === raw.trail) ?? 'frost',
     daily: migrateDaily(raw.daily),
     settings: migrateSettings(raw.settings, version),
+    unlocked: [],
   }
+  const opened = historicalUnlocks(raw, version, progress)
+  progress.unlocked = LAKES.filter((l) => opened.includes(l.id) || earnsUnlock(progress, l.id)).map((l) => l.id)
   if (!isLakeUnlocked(progress, progress.lake)) progress.lake = 'pond'
   return progress
 }

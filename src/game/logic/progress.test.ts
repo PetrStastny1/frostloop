@@ -201,7 +201,7 @@ test('a personal best is reported only when beaten', () => {
 test('version 1 saves migrate with coins, levels and renamed missions', () => {
   const v1 = { version: 1, coins: 140, upgrades: { blade: 3, speed: 9, stamina: -2 }, missions: ['pond-loop5', 'pond-earn40', 'gone'], lake: 'fjord', runsPlayed: 12, bestRun: 90, settings: { control: 'one-button' } }
   const progress = migrate(v1)
-  assert.equal(progress.version, 4)
+  assert.equal(progress.version, 5)
   assert.equal(progress.coins, 140)
   assert.deepEqual(progress.upgrades, { blade: 3, speed: UPGRADES[1].costs.length, stamina: 0 })
   assert.deepEqual(progress.missions, ['pond-bestLoop5', 'pond-runCoins40'].filter((id) => MISSIONS.some((m) => m.id === id)))
