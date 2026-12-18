@@ -300,10 +300,10 @@ input:focus-visible {
 
 .halves div {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   gap: 8px;
-  padding-bottom: calc(96px + var(--safe-bottom));
+  padding-bottom: 12vh;
   font-weight: 700;
   font-size: 17px;
   color: var(--ink);
@@ -1274,8 +1274,14 @@ input[type='range'] {
   white-space: nowrap;
 }
 
+.row.lead > * {
+  min-width: 0;
+  padding: 0 12px;
+}
+
 .row.lead > .btn-primary {
   flex: 1.4;
+  font-size: 19px;
 }
 
 .btn-primary:focus-visible {
