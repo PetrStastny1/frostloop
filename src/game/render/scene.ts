@@ -4,7 +4,7 @@ import type { Crack, Hazard, Item, RunState, Zone } from '../logic/run.ts'
 import { easeOutBack, type Fx } from './fx.ts'
 import { relicGlyphImage } from './glyphs.ts'
 import { LAKE_LOOKS, paintIce } from './lakes.ts'
-import { stamp } from './sprites.ts'
+import { stamp, stampCached } from './sprites.ts'
 
 export interface View {
   scale: number
@@ -48,17 +48,34 @@ export interface SceneOptions {
 }
 
 export class Scene {
+  /**
+   * The ice is its own canvas element under the game canvas, positioned with CSS. It is painted once
+   * per lake and size, blade scratches are cut into it as the skater moves, and nothing redraws it per frame.
+   */
+  private readonly iceHost: HTMLElement
+
+  constructor(iceHost: HTMLElement) {
+    this.iceHost = iceHost
+  }
+
   private ice: HTMLCanvasElement | null = null
   private iceKey = ''
-  private scratches: HTMLCanvasElement | null = null
+  /** Blade scratches are cut straight into the cached ice, so the lake stays one image per frame. */
   private scratchCtx: CanvasRenderingContext2D | null = null
   private lastSkater: Vec | null = null
   private flakes: { x: number; y: number; r: number; v: number; drift: number }[] = []
-  private vignette: CanvasGradient | null = null
-  private vignetteKey = ''
   /** Ids of items and cracks inside the loop being drawn, refreshed every few frames. */
   private enclosed = new Set<number>()
   private frame = 0
+
+  private placeIce(run: RunState, view: View): void {
+    if (!this.ice) return
+    const style = this.ice.style
+    style.left = `${view.offsetX}px`
+    style.top = `${view.offsetY}px`
+    style.width = `${run.setup.width * view.scale}px`
+    style.height = `${run.setup.height * view.scale}px`
+  }
 
   prepare(run: RunState, view: View): void {
     const { width, height, lake } = run.setup
@@ -67,11 +84,11 @@ export class Scene {
     if (key === this.iceKey) return
     this.iceKey = key
     this.ice = paintIce(lake.id, width, height, pxScale, 9301 + width)
-    this.scratches = document.createElement('canvas')
-    this.scratches.width = this.ice.width
-    this.scratches.height = this.ice.height
-    this.scratchCtx = this.scratches.getContext('2d')
-    this.scratchCtx?.scale(pxScale, pxScale)
+    this.ice.className = 'ice'
+    this.iceHost.replaceChildren(this.ice)
+    document.body.style.background = LAKE_LOOKS[lake.id].outside
+    this.scratchCtx = this.ice.getContext('2d')
+    this.scratchCtx?.setTransform(pxScale, 0, 0, pxScale, 0, 0)
     this.lastSkater = null
   }
 
@@ -79,28 +96,27 @@ export class Scene {
     this.prepare(run, view)
     this.frame++
     if (this.frame % 3 === 0) this.updateEnclosed(run)
-    const look = LAKE_LOOKS[run.setup.lake.id]
     const px = view.scale * view.dpr
     const size = view.itemScale
+    this.placeIce(run, view)
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0)
-    ctx.fillStyle = look.outside
-    ctx.fillRect(0, 0, view.width, view.height)
-
-    const shake = fx.shake()
+    ctx.clearRect(0, 0, view.width, view.height)
+    // Screen shake moves both layers with one CSS transform (see main.ts), not the canvas content.
     ctx.save()
-    ctx.translate(view.width / 2 + shake.x, view.height / 2 + shake.y)
-    ctx.rotate(shake.roll)
-    ctx.translate(-view.width / 2, -view.height / 2)
     ctx.translate(view.offsetX, view.offsetY)
     ctx.scale(view.scale, view.scale)
-
-    const { width, height } = run.setup
-    if (this.ice) ctx.drawImage(this.ice, 0, 0, width, height)
     this.updateScratches(run)
-    if (this.scratches) ctx.drawImage(this.scratches, 0, 0, width, height)
 
-    for (const zone of run.zones) drawZone(ctx, zone, now)
-    for (const crack of run.cracks) drawCrack(ctx, crack, now, run.time, this.enclosed.has(crack.id))
+    for (const zone of run.zones) {
+      stampCached(ctx, `zone${zone.id}:${zone.kind}:${zone.radius.toFixed(1)}`, zone.x, zone.y, zone.radius + 24, px, (c) => drawZone(c, { ...zone, x: 0, y: 0 }))
+      if (zone.kind === 'hole') drawRipple(ctx, zone, now)
+    }
+    for (const crack of run.cracks) {
+      const enclosed = this.enclosed.has(crack.id)
+      const grow = Math.min(1, (run.time - crack.bornAt) / 0.5)
+      if (enclosed) drawCrackWarning(ctx, crack, now)
+      stampCached(ctx, `crack${crack.id}:${enclosed}`, crack.x, crack.y, 40, px, (c) => drawCrack(c, { ...crack, x: 0, y: 0 }, enclosed), grow)
+    }
     drawTwins(ctx, run, now)
     if (options.guide && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, centre, now)
     for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now, size)
@@ -111,7 +127,7 @@ export class Scene {
       drawItem(ctx, item, run.time, now, size, px, this.enclosed.has(item.id))
     }
     for (const hazard of run.hazards) drawHazard(ctx, hazard, px)
-    drawSkater(ctx, run, now, size, options.outfit)
+    drawSkater(ctx, run, now, size, px, options.outfit)
     for (const f of fx.flyers) {
       const { pos, scale } = fx.flyerPosition(f)
       if (f.kind === 'fish') drawFishBody(ctx, pos.x, pos.y, ITEM_RADIUS.fish * scale * size, now, 0, 1)
@@ -122,7 +138,6 @@ export class Scene {
     ctx.restore()
 
     if (!options.reduceMotion) this.drawSnowfall(ctx, view, now)
-    this.drawVignette(ctx, view)
   }
 
   private updateEnclosed(run: RunState): void {
@@ -184,18 +199,6 @@ export class Scene {
     ctx.restore()
   }
 
-  private drawVignette(ctx: CanvasRenderingContext2D, view: View): void {
-    const key = `${view.width}x${view.height}`
-    if (key !== this.vignetteKey || !this.vignette) {
-      this.vignetteKey = key
-      const r = Math.hypot(view.width, view.height) / 2
-      this.vignette = ctx.createRadialGradient(view.width / 2, view.height / 2, r * 0.42, view.width / 2, view.height / 2, r)
-      this.vignette.addColorStop(0, 'rgba(0, 3, 9, 0)')
-      this.vignette.addColorStop(1, 'rgba(0, 3, 9, 0.6)')
-    }
-    ctx.fillStyle = this.vignette
-    ctx.fillRect(0, 0, view.width, view.height)
-  }
 }
 
 function drawGuide(ctx: CanvasRenderingContext2D, centre: Vec, now: number): void {
@@ -447,7 +450,16 @@ function drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, px: number): void 
   stamp(ctx, h.kind, h.x, h.y, h.radius, px)
 }
 
-function drawZone(ctx: CanvasRenderingContext2D, zone: Zone, now: number): void {
+function drawRipple(ctx: CanvasRenderingContext2D, zone: Zone, now: number): void {
+  const t = (now * 0.5 + zone.id * 0.3) % 1
+  ctx.strokeStyle = `rgba(160, 220, 255, ${0.35 * (1 - t)})`
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.arc(zone.x, zone.y, zone.radius * (0.3 + t * 0.6), 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+function drawZone(ctx: CanvasRenderingContext2D, zone: Zone): void {
   ctx.save()
   if (zone.kind === 'drift') {
     // A soft snow mound: brighter centre, wind-carved rim.
@@ -480,12 +492,6 @@ function drawZone(ctx: CanvasRenderingContext2D, zone: Zone, now: number): void 
     ctx.beginPath()
     ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2)
     ctx.fill()
-    const t = (now * 0.5 + zone.id * 0.3) % 1
-    ctx.strokeStyle = `rgba(160, 220, 255, ${0.35 * (1 - t)})`
-    ctx.lineWidth = 1
-    ctx.beginPath()
-    ctx.arc(zone.x, zone.y, zone.radius * (0.3 + t * 0.6), 0, Math.PI * 2)
-    ctx.stroke()
     ctx.strokeStyle = 'rgba(230, 248, 255, 0.85)'
     ctx.lineWidth = 2.2
     ctx.beginPath()
@@ -508,32 +514,26 @@ function drawZone(ctx: CanvasRenderingContext2D, zone: Zone, now: number): void 
   ctx.restore()
 }
 
-function drawCrack(ctx: CanvasRenderingContext2D, crack: Crack, now: number, simTime: number, enclosed: boolean): void {
-  const grow = Math.min(1, (simTime - crack.bornAt) / 0.5)
+function drawCrackWarning(ctx: CanvasRenderingContext2D, crack: Crack, now: number): void {
+  // The loop being drawn would sink here: warn before it closes.
+  const warn = 0.6 + Math.sin(now * 14) * 0.4
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.globalAlpha = warn
+  stamp(ctx, 'warning', crack.x, crack.y, 15, 2)
+  ctx.restore()
+}
+
+function drawCrack(ctx: CanvasRenderingContext2D, crack: Crack, enclosed: boolean): void {
   ctx.save()
   ctx.translate(crack.x, crack.y)
-  ctx.scale(grow, grow)
-  const pulse = 0.85 + Math.sin(now * 2 + crack.id) * 0.15
   const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 38)
-  g.addColorStop(0, `rgba(0, 3, 8, ${0.8 * pulse})`)
+  g.addColorStop(0, 'rgba(0, 3, 8, 0.8)')
   g.addColorStop(1, 'rgba(0, 3, 8, 0)')
   ctx.fillStyle = g
   ctx.beginPath()
   ctx.arc(0, 0, 38, 0, Math.PI * 2)
   ctx.fill()
-  if (enclosed) {
-    // The loop being drawn would sink here: warn before it closes.
-    const warn = 0.6 + Math.sin(now * 14) * 0.4
-    ctx.globalCompositeOperation = 'lighter'
-    const red = ctx.createRadialGradient(0, 0, 4, 0, 0, 40)
-    red.addColorStop(0, `rgba(255, 80, 60, ${0.55 * warn})`)
-    red.addColorStop(1, 'rgba(255, 80, 60, 0)')
-    ctx.fillStyle = red
-    ctx.beginPath()
-    ctx.arc(0, 0, 40, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.globalCompositeOperation = 'source-over'
-  }
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (const [stroke, width, dx] of [
@@ -647,7 +647,7 @@ export function drawSkaterFigure(ctx: CanvasRenderingContext2D, outfit: OutfitCo
   ctx.restore()
 }
 
-function drawSkater(ctx: CanvasRenderingContext2D, run: RunState, now: number, size: number, outfit: OutfitConfig): void {
+function drawSkater(ctx: CanvasRenderingContext2D, run: RunState, now: number, size: number, px: number, outfit: OutfitConfig): void {
   const s = run.skater
   const fallen = run.time < s.fallenUntil
   ctx.save()
@@ -657,13 +657,7 @@ function drawSkater(ctx: CanvasRenderingContext2D, run: RunState, now: number, s
   ctx.ellipse(4 * size, 6 * size, 17 * size, 12 * size, 0, 0, Math.PI * 2)
   ctx.fill()
   // A faint cold glow under the skater keeps them readable on the darkest lakes.
-  ctx.globalCompositeOperation = 'lighter'
-  const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 30 * size)
-  glow.addColorStop(0, 'rgba(126, 232, 255, 0.22)')
-  glow.addColorStop(1, 'rgba(126, 232, 255, 0)')
-  ctx.fillStyle = glow
-  ctx.fillRect(-30 * size, -30 * size, 60 * size, 60 * size)
-  ctx.globalCompositeOperation = 'source-over'
+  stamp(ctx, 'glow', 0, 0, 11 * size, px)
   if (fallen && Math.floor(now * 12) % 2 === 0) ctx.globalAlpha = 0.6
   ctx.scale(size, size)
   const spin = fallen ? (s.fallenUntil - run.time) * 9 : 0

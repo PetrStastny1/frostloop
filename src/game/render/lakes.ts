@@ -456,9 +456,17 @@ export function paintIce(lake: LakeId, width: number, height: number, pxScale: n
     ctx.fillStyle = g
     ctx.fillRect(rx, ry, rw, rh)
   }
+  // Vignette baked in: darker towards the corners, so no full-screen pass is needed per frame.
+  const reach = Math.hypot(width, height) / 2
+  const vignette = ctx.createRadialGradient(width / 2, height / 2, reach * 0.45, width / 2, height / 2, reach)
+  vignette.addColorStop(0, 'rgba(0, 3, 9, 0)')
+  vignette.addColorStop(1, 'rgba(0, 3, 9, 0.5)')
+  ctx.fillStyle = vignette
+  ctx.fillRect(0, 0, width, height)
   ctx.strokeStyle = look.rim
   ctx.globalAlpha = 0.28
   ctx.lineWidth = 1.5
   ctx.strokeRect(1, 1, width - 2, height - 2)
+  ctx.globalAlpha = 1
   return canvas
 }

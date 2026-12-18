@@ -238,9 +238,14 @@ const puck: Painter = (ctx, r) => {
   ctx.stroke()
 }
 
-const PAINTERS: Record<Exclude<ItemKind, 'fish'> | HazardKind, Painter> = { coin, gem, amber, orb, relic, snowball, stone, puck }
+/** Soft cold light under the skater. */
+const glow: Painter = (ctx, r) => halo(ctx, r, 'rgba(126, 232, 255, 0.24)', 2.7)
+/** Red light behind a crack that the loop being drawn would enclose. */
+const warning: Painter = (ctx, r) => halo(ctx, r * 0.6, 'rgba(255, 80, 60, 0.65)', 4.2)
+
+const PAINTERS: Record<Exclude<ItemKind, 'fish'> | HazardKind | 'glow' | 'warning', Painter> = { coin, gem, amber, orb, relic, snowball, stone, puck, glow, warning }
 /** How far beyond the radius each sprite reaches (halo, shadow). */
-const REACH: Record<keyof typeof PAINTERS, number> = { coin: 2.7, gem: 2.7, amber: 2.7, orb: 3.1, relic: 3, snowball: 1.6, stone: 1.6, puck: 1.6 }
+const REACH: Record<keyof typeof PAINTERS, number> = { coin: 2.7, gem: 2.7, amber: 2.7, orb: 3.1, relic: 3, snowball: 1.6, stone: 1.6, puck: 1.6, glow: 2.8, warning: 2.6 }
 
 const cache = new Map<string, HTMLCanvasElement>()
 
@@ -266,4 +271,29 @@ export function stamp(ctx: CanvasRenderingContext2D, kind: keyof typeof PAINTERS
   }
   const half = sprite.width / 2 / pxPerUnit
   ctx.drawImage(sprite, x - half, y - half, half * 2, half * 2)
+}
+
+/**
+ * Caches any static drawing that fits a square of `half` world units around its centre.
+ * `paint` draws in world units with the origin at the centre.
+ */
+export function stampCached(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, half: number, pxPerUnit: number, paint: (c: CanvasRenderingContext2D) => void, drawScale = 1): void {
+  const fullKey = `${key}@${pxPerUnit.toFixed(2)}`
+  let sprite = cache.get(fullKey)
+  if (!sprite) {
+    const size = Math.ceil(half * 2 * pxPerUnit)
+    sprite = document.createElement('canvas')
+    sprite.width = size
+    sprite.height = size
+    const sctx = sprite.getContext('2d')
+    if (sctx) {
+      sctx.translate(size / 2, size / 2)
+      sctx.scale(pxPerUnit, pxPerUnit)
+      paint(sctx)
+    }
+    if (cache.size > 400) cache.clear()
+    cache.set(fullKey, sprite)
+  }
+  const h = half * drawScale
+  ctx.drawImage(sprite, x - h, y - h, h * 2, h * 2)
 }

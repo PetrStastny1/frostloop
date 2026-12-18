@@ -41,6 +41,7 @@ type Mode = 'title' | 'run' | 'paused' | 'ending' | 'results'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const ctx = canvas.getContext('2d')!
+const stage = document.querySelector<HTMLElement>('#stage')!
 const hud = document.querySelector<HTMLElement>('#hud')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const screen = document.querySelector<HTMLElement>('#screen')!
@@ -48,8 +49,13 @@ const screen = document.querySelector<HTMLElement>('#screen')!
 const platform = createPlatform()
 const sound = new Sound()
 const fx = new Fx()
-const scene = new Scene()
+const scene = new Scene(document.querySelector<HTMLElement>('#ice-layer')!)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+/** Render resolution factors, stepped down by adaptResolution(). */
+const RESOLUTION_STEPS = [1, 0.8, 0.65, 0.5]
+let resolutionStep = 0
+let slowFrames = 0
 
 let progress: Progress = loadProgress()
 let saveFailed = false
@@ -87,8 +93,23 @@ function isPortrait(width: number, height: number): boolean {
   return height >= width
 }
 
+/**
+ * Render resolution steps down when frames run long (slow phones, throttled CPUs) and never back up
+ * within a session, so the picture does not pump. Logic runs on its fixed step either way.
+ */
+
+function adaptResolution(realDt: number): void {
+  if (resolutionStep >= RESOLUTION_STEPS.length - 1) return
+  slowFrames = realDt > 1 / 50 ? slowFrames + 1 : Math.max(0, slowFrames - 2)
+  if (slowFrames > 45) {
+    slowFrames = 0
+    resolutionStep++
+    view = fitView(run)
+  }
+}
+
 function fitView(state: RunState): View {
-  const dpr = Math.min(2, devicePixelRatio || 1)
+  const dpr = Math.min(2, devicePixelRatio || 1) * RESOLUTION_STEPS[resolutionStep]
   const top = mode === 'title' ? 0 : hudTopInset()
   const availW = mode === 'title' ? innerWidth : innerWidth - 20
   const availH = mode === 'title' ? innerHeight : innerHeight - top - 10
@@ -377,18 +398,30 @@ function buildHud(): void {
   pauseButton.addEventListener('pointerdown', (e) => e.stopPropagation())
   pauseButton.addEventListener('click', pause)
   chip = missionChip()
+  hudCache.clear()
+  hudFrame = 0
   hud.replaceChildren(hudCoins, hudTimer, pauseButton, chip.node)
 }
 
+/** Writes to the DOM only when a value changes; per-frame text writes cost layout on slow phones. */
+const hudCache = new Map<HTMLElement, string>()
+function setText(node: HTMLElement, text: string): void {
+  if (hudCache.get(node) === text) return
+  hudCache.set(node, text)
+  node.textContent = text
+}
+
+let hudFrame = 0
 function updateHud(): void {
   const left = Math.max(0, run.setup.duration - run.time)
   const secs = Math.ceil(left)
-  hudTimerText.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
-  hudTimerBar.style.transform = `scaleX(${left / run.setup.duration})`
+  setText(hudTimerText, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`)
+  hudTimerBar.style.transform = `scaleX(${(left / run.setup.duration).toFixed(3)})`
   hudTimer.classList.toggle('low', left < 5)
-  hudStreak.textContent = run.streak >= 2 ? `· ×${run.streak}` : ''
+  setText(hudStreak, run.streak >= 2 ? `· ×${run.streak}` : '')
   hudStreak.style.color = trailColor(run.streak)
-  hudCoinValue.textContent = formatNumber(shownCoins)
+  setText(hudCoinValue, formatNumber(shownCoins))
+  if (hudFrame++ % 6 !== 0) return
   if (daily) {
     chip.update(t('dailyTarget', { n: daily.target }), `${formatNumber(Math.min(run.coins, daily.target))}/${formatNumber(daily.target)}`, run.coins >= daily.target)
     return
@@ -623,6 +656,7 @@ let skatingSprayClock = 0
 function frame(now: number): void {
   const realDt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
+  if (mode === 'run' || mode === 'title') adaptResolution(realDt)
 
   if (mode === 'run' || mode === 'title') {
     if (fx.hitStop <= 0) {
@@ -662,6 +696,8 @@ function frame(now: number): void {
   if (fx.flyers.length === 0) shownCoins = run.coins
   if (mode === 'run' || mode === 'ending' || mode === 'paused') updateHud()
 
+  const shake = fx.shake()
+  stage.style.transform = shake.x || shake.y ? `translate(${shake.x.toFixed(1)}px, ${shake.y.toFixed(1)}px) rotate(${shake.roll.toFixed(4)}rad)` : ''
   scene.draw(ctx, run, view, fx, now / 1000, {
     outfit: outfitById(progress.outfit),
     guide: mode !== 'title' && progress.runsPlayed === 0 && !daily,
