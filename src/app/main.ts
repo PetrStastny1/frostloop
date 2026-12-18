@@ -597,8 +597,10 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const
 }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 // Keep the portal page from scrolling or zooming under the game.
-addEventListener('touchmove', (e) => e.preventDefault(), { passive: false })
-addEventListener('wheel', (e) => e.preventDefault(), { passive: false })
+// Panels that are taller than a small phone still scroll inside themselves.
+const insidePanel = (e: Event) => e.target instanceof Element && e.target.closest('.panel') !== null
+addEventListener('touchmove', (e) => insidePanel(e) || e.preventDefault(), { passive: false })
+addEventListener('wheel', (e) => insidePanel(e) || e.preventDefault(), { passive: false })
 
 const STEER_KEYS = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'Enter'])
 addEventListener('keydown', (e) => {

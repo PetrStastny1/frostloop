@@ -218,20 +218,13 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
         ...lakeMissions(summary.lake).map((m) => missionRow(m, after.missions.includes(m.id), missionValue(m.id, summary))),
       )
 
-  const lead = button(
-    'btn btn-primary',
-    nextLake ? [icon('play'), lakeName(nextLake)] : summary.daily ? [t('continue')] : [icon('play'), t('again')],
-    summary.daily ? actions.home : actions.again,
-    { 'data-testid': 'again' },
-  )
+  const lead = button('btn btn-primary', nextLake ? [icon('play'), lakeName(nextLake)] : [icon('play'), t('again')], actions.again, { 'data-testid': 'again' })
   const shopButton = button('btn btn-secondary', [icon('arrowUpCircle'), t('upgrades')], actions.shop, { 'data-testid': 'results-shop' })
-  const buttons: HTMLElement[] = [shopButton, lead]
-  let doubleButton: HTMLButtonElement | null = null
+  let rows: HTMLElement[] = [el('div', { class: 'row lead' }, shopButton, lead)]
   if (actions.doubleCoins && summary.coins > 0) {
-    // Rewarded offer sits beside an equally large plain button, never instead of it.
+    // Rewarded offer sits beside the equally large plain "skate again", never instead of it.
     const offer = actions.doubleCoins
-    doubleButton = button('btn btn-offer', [icon('film'), t('doubleCoins'), el('small', {}, `+${summary.coins}`)], async () => {
-      if (!doubleButton) return
+    const doubleButton: HTMLButtonElement = button('btn btn-offer', [icon('film'), t('doubleCoins')], async () => {
       doubleButton.disabled = true
       const paid = await offer()
       if (paid) {
@@ -239,6 +232,7 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
         doubleButton.remove()
       } else doubleButton.disabled = false
     }, { 'data-testid': 'double-coins' })
+    rows = [el('div', { class: 'row lead' }, doubleButton, lead), el('div', { class: 'row lead' }, shopButton)]
   }
 
   const panel = el(
@@ -257,8 +251,7 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
     ...lines,
     missionList,
     hook,
-    doubleButton ? el('div', { class: 'row lead' }, doubleButton, button('btn btn-secondary', [t('continue')], () => doubleButton?.remove(), { 'data-testid': 'skip-double' })) : null,
-    el('div', { class: 'row lead' }, ...buttons),
+    ...rows,
   )
   const guarded = [...panel.querySelectorAll('button')]
   for (const b of guarded) b.disabled = true

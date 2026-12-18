@@ -58,3 +58,41 @@ if (mode === 'lakes') {
     await browser.close()
   }
 }
+
+if (mode === 'screens') {
+  for (const [n, vp, touch] of [['m', { width: 390, height: 844 }, true], ['d', { width: 1440, height: 900 }, false], ['l', { width: 844, height: 390 }, true]] as const) {
+    const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' })
+    const page = await (await browser.newContext({ viewport: vp, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch })).newPage()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.addInitScript((save) => localStorage.setItem('smycka.progress.v1', save), seededProgress(process.env.LAKE ?? 'fjord', { coins: 640 }))
+    await page.goto(base)
+    await page.waitForTimeout(2500)
+    await shot(page, `${n}-title`)
+    for (const [open, name] of [['open-shop', 'shop'], ['open-lakes', 'lakes'], ['open-album', 'album'], ['open-daily', 'daily'], ['open-settings', 'settings']] as const) {
+      await page.getByTestId(open).click()
+      await page.waitForTimeout(400)
+      await shot(page, `${n}-${name}`)
+      if (name === 'shop') {
+        await page.getByTestId('tab-skater').click()
+        await page.waitForTimeout(300)
+        await shot(page, `${n}-skater`)
+      }
+      await page.getByTestId('close').click()
+    }
+    await page.getByTestId('play').click()
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.down('ArrowLeft')
+      await page.waitForTimeout(1900)
+      await page.keyboard.up('ArrowLeft')
+      await page.waitForTimeout(700)
+    }
+    await shot(page, `${n}-run`)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('quit').click()
+    await page.waitForTimeout(1600)
+    await shot(page, `${n}-results`)
+    if (errors.length) console.log(n, errors)
+    await browser.close()
+  }
+}
