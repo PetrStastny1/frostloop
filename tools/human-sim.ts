@@ -17,7 +17,11 @@ import {
 import { createRng } from '../src/game/logic/rng.ts'
 import { createRun, step, type Item, type RunEvent, type RunState, type SteerInput } from '../src/game/logic/run.ts'
 
-type Scheme = 'one-button' | 'two-halves' | 'follow' | 'joystick'
+/**
+ * 'follow': the default, hold-to-steer toward the finger (touch) or cursor (mouse); the bot names a point on the
+ * ice. 'drag': the floating stick option; the bot names a direction.
+ */
+type Scheme = 'one-button' | 'two-halves' | 'follow' | 'drag'
 /** A finger that lands within this many units of where it already rests is not a new decision. */
 const SAME_SPOT = 16
 /** A thumb turned less than this (radians) is not a new decision; also the spread of where it ends up. */
@@ -62,7 +66,7 @@ function humanInput(player: Player, seed: number, scheme: Scheme) {
         ? player.style === 'trace' && !helped
           ? botTraceInput(state, memory)
           : botFollowInput(state, memory)
-        : scheme === 'joystick'
+        : scheme === 'drag'
           ? botStickInput(state, memory)
           : botInput(state, memory, scheme)
     if (!state.started) return wanted
@@ -149,28 +153,32 @@ function firstLoopSeconds(player: Player, seed: number, scheme: Scheme): number 
 }
 
 /**
- * A brand-new player on a phone with the default drag steering who has not understood it yet: `hold` puts a
- * thumb down and keeps it still, `tap` taps now and then, `drag` drags the thumb in a random direction every
- * second or so. Seconds to the first paying loop of the first run.
+ * A brand-new player on a phone with the default hold-to-steer who has not understood it yet: `hold` puts a
+ * thumb down low and keeps it still, `tap` taps random spots now and then, `wander` moves the thumb to a random
+ * spot every second or so. The camera holds the skater in place on screen, so a still thumb is a fixed offset
+ * from him on the ice. Seconds to the first paying loop of the first run.
  */
-function newcomerFirstLoop(kind: 'hold' | 'tap' | 'drag', seed: number, width: number, height: number): number {
+function newcomerFirstLoop(kind: 'hold' | 'tap' | 'wander', seed: number, width: number, height: number): number {
   const random = createRng(seed)
   const state = createRun(runSetupFor(defaultProgress(), width, height, seed))
+  const spot = () => ({ x: (random() - 0.5) * 360, y: kind === 'hold' ? 200 + random() * 120 : (random() - 0.35) * 600 })
   let down = true
-  let aim: number | undefined = kind === 'drag' ? random() * Math.PI * 2 : undefined
-  let next = kind === 'tap' ? 0.15 : kind === 'drag' ? 0.6 + random() : Infinity
+  let offset = spot()
+  let next = kind === 'tap' ? 0.15 : kind === 'wander' ? 0.6 + random() : Infinity
   const events: RunEvent[] = []
   while (!state.ended && state.time < 30) {
     if (state.time >= next) {
       if (kind === 'tap') {
         down = !down
+        if (down) offset = spot()
         next = state.time + (down ? 0.12 : 0.4 + random() * 1.2)
       } else {
-        aim = random() * Math.PI * 2
+        offset = spot()
         next = state.time + 0.6 + random()
       }
     }
-    step(state, { left: false, right: false, coast: true, ...(down ? { press: true } : {}), ...(down && aim !== undefined ? { aim } : {}) }, events)
+    const s = state.skater
+    step(state, { left: false, right: false, coast: true, ...(down ? { press: true, target: { x: s.x + offset.x, y: s.y + offset.y } } : {}) }, events)
     if (events.some((e) => e.type === 'loop')) return state.time
     events.length = 0
   }
@@ -253,14 +261,14 @@ const PLAYERS: Player[] = [
   { label: 'slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20)', mean: 0.32, jitter: 0.1, every: 0.25, spread: 20, style: 'trace' },
   { label: 'holder (critic: cursor on the richest group, 0.2 s, ±15)', mean: 0.2, jitter: 0.05, every: 0.2, spread: 15, style: 'hold' },
 ]
-const SCHEMES = (process.env.SCHEMES?.split(',') ?? ['joystick', 'follow', 'two-halves']) as Scheme[]
+const SCHEMES = (process.env.SCHEMES?.split(',') ?? ['follow', 'drag', 'two-halves']) as Scheme[]
 
 if (section === 'all' || section === 'first') {
   for (const [label, width, height] of [['phone 390×844', 500, 960], ['phone 360×740', 500, 940], ['desktop', 900, 500]] as const) {
-    for (const kind of ['hold', 'tap', 'drag'] as const) {
+    for (const kind of ['hold', 'tap', 'wander'] as const) {
       const times = Array.from({ length: runsPerLake }, (_, i) => newcomerFirstLoop(kind, i + 1, width, height)).sort((a, b) => a - b)
       const within = (sec: number) => Math.round((times.filter((x) => x <= sec).length / times.length) * 100)
-      process.stdout.write(`newcomer ${kind.padEnd(4)} ${label}: first paying loop median ${times[Math.floor(times.length / 2)].toFixed(1)} s, within 10 s ${within(10)}%, slowest ${times[times.length - 1].toFixed(1)} s\n`)
+      process.stdout.write(`newcomer ${kind.padEnd(6)} ${label}: first paying loop median ${times[Math.floor(times.length / 2)].toFixed(1)} s, within 10 s ${within(10)}%, slowest ${times[times.length - 1].toFixed(1)} s\n`)
     }
   }
   for (const player of PLAYERS) {
