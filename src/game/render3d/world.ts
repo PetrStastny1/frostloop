@@ -291,9 +291,10 @@ export class LakeWorld {
   private lastNow = 0
   private stride = 0
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** `keepFrames`: frame-by-frame capture reads the picture back after the frame (store videos, covers). */
+  constructor(canvas: HTMLCanvasElement, keepFrames: boolean) {
     // MSAA only where the pixel ratio is low; on dense phone screens it costs more than it shows.
-    this.renderer = new WebGLRenderer({ canvas, antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV })
+    this.renderer = new WebGLRenderer({ canvas, antialias: (devicePixelRatio || 1) < 1.5, powerPreference: 'high-performance', preserveDrawingBuffer: keepFrames })
     this.renderer.setClearColor('#dfe6f6')
     this.scene.add(this.hemi, this.sun, this.sun.target)
     this.sun.position.set(-500, 900, -400)
@@ -953,8 +954,8 @@ function buildLake(id: LakeId, look: LakeLook, width: number, height: number): G
 }
 
 /** null when the browser cannot draw WebGL (the game then shows a notice instead of the lake). */
-export function createLakeWorld(canvas: HTMLCanvasElement): LakeWorld | null {
+export function createLakeWorld(canvas: HTMLCanvasElement, keepFrames = false): LakeWorld | null {
   const probe = document.createElement('canvas')
   if (!probe.getContext('webgl2') && !probe.getContext('webgl')) return null
-  return new LakeWorld(canvas)
+  return new LakeWorld(canvas, keepFrames)
 }

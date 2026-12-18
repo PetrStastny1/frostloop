@@ -876,7 +876,7 @@ function frame(now: number): void {
 async function boot(): Promise<void> {
   const [, lake] = await Promise.all([platform.init(), import('../game/render3d/world.ts')])
   setLocale(platform.locale())
-  world = lake.createLakeWorld(worldCanvas)
+  world = lake.createLakeWorld(worldCanvas, manualClock)
   if (!world) {
     platform.loadingStop()
     show(noWebglScreen())

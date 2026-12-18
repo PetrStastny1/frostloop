@@ -1,10 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 
+/**
+ * Headless Chrome without a GPU draws WebGL in SwiftShader and, on emulated phones, its compositor reads the
+ * canvas back; Chrome logs that as a driver performance note. It comes from the test machine, not the game.
+ */
+const SOFTWARE_GL_NOTE = /GL Driver Message \(OpenGL, Performance, [A-Z_]+, High\): GPU stall due to ReadPixels/
+
 function watchErrors(page: Page): string[] {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
-    if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text())
+    if ((m.type() === 'error' || m.type() === 'warning') && !SOFTWARE_GL_NOTE.test(m.text())) errors.push(m.text())
   })
   return errors
 }

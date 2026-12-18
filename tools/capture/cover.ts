@@ -101,7 +101,7 @@ const camera = new Projection(
 document.body.style.margin = '0'
 await preloadRelicGlyph('compass')
 const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!
-const world = createLakeWorld(worldCanvas)
+const world = createLakeWorld(worldCanvas, true)
 if (!world) throw new Error('WebGL is needed for the covers')
 world.setSize(W, H, 1)
 const options = { outfit: outfitById('classic'), trail: TRAILS[0].colors, enclosed: new Set<number>(), reduceMotion: false, itemScale: 1.6 }
