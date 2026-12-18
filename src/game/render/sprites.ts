@@ -8,6 +8,20 @@ type Painter = (ctx: CanvasRenderingContext2D, r: number) => void
 
 const SHADOW = 'rgba(0, 4, 10, 0.45)'
 
+/** Canvas roundRect() is missing before Safari 16 (and older Chromium); there the corners are drawn with arcTo. */
+export function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number): void {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, width, height, radius)
+    return
+  }
+  ctx.moveTo(x + radius, y)
+  ctx.arcTo(x + width, y, x + width, y + height, radius)
+  ctx.arcTo(x + width, y + height, x, y + height, radius)
+  ctx.arcTo(x, y + height, x, y, radius)
+  ctx.arcTo(x, y, x + width, y, radius)
+  ctx.closePath()
+}
+
 function halo(ctx: CanvasRenderingContext2D, r: number, colour: string, reach: number): void {
   ctx.save()
   ctx.globalCompositeOperation = 'lighter'
@@ -167,7 +181,7 @@ const relic: Painter = (ctx, r) => {
   ctx.strokeStyle = 'rgba(230, 250, 255, 0.8)'
   ctx.lineWidth = Math.max(1, r * 0.08)
   ctx.beginPath()
-  ctx.roundRect(-s, -s, s * 2, s * 2, s * 0.3)
+  roundedRect(ctx, -s, -s, s * 2, s * 2, s * 0.3)
   ctx.fill()
   ctx.stroke()
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)'
