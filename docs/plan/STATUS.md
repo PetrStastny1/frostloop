@@ -1,5 +1,12 @@
 # Stav – Frostloop v1
 
+## Opravy po druhém názoru Codexu (větev `fix/codex-review` z `release/v1`, pushnuto, nemergováno)
+- Hotovo: poškozené uložení nespadne (validace po polích, záloha nečitelného uložení), uložení v5 s otevřenými jezery (staré uložení jezera nezavře), denní odměna jen za den po posledním vyplaceném, limit inicializace SDK 6 s, synchronní výjimka z reklamy = neúspěch a UI se obnoví, záloha za Canvas `roundRect()`. LOG 63–68.
+- Kontroly: lint, typecheck, 100 unit, build, 21 e2e (E2E_PORT 45317) zelené. CrazyGames buildy přestavěné.
+- Čeká na Petra: merge `fix/codex-review` do `release/v1`. Citlivá změna (ukládání, odměny): nezávislé review na Opusu před merge zatím neběželo.
+- Otevřené: mimo zadání nic nového.
+
+
 ## Ovládání v3: směr k prstu (větev `feat/2-5d`, pushnuto, nemergováno)
 - Hotovo: výchozí dotyk „Směr k prstu“ (držíš prst kdekoli a bruslař jede k němu), kamera sleduje bruslaře v obou osách (44 % výšky, 1,3× blíž), tečkovaná šipka na ledu, jednořádková nápověda EN/CS s piktogramem, myš stejně, migrace (`follow` → nové výchozí, stará páčka → `drag`), pět voleb v Nastavení. LOG 56–62.
 - Kontroly: lint, typecheck, 74 unit, build, 19 e2e (E2E_PORT 43731) zelené. Simulace `docs/game/SIM.txt`: časy jezer a prahy hvězd platí beze změny ekonomiky.
