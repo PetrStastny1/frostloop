@@ -181,7 +181,7 @@ function fitView(state: RunState): View {
     lake: { width: state.setup.width, height: state.setup.height },
     // The title shows sky and shore round the whole lake; a run frames the lake under the HUD.
     // On touch the far shore starts under the mission chip, which shares the top edge with the hint.
-    band: title ? { top: innerHeight * 0.14, bottom: innerHeight * 0.06, side: -10 } : { top: hudTopInset() + (touch ? 46 : 2), bottom: 10, side: 6 },
+    band: title ? { top: innerHeight * (innerHeight > innerWidth ? 0.26 : 0.14), bottom: innerHeight * 0.06, side: -10 } : { top: hudTopInset() + (touch ? 46 : 2), bottom: 10, side: 6 },
     fov: CAMERA_FOV,
     whole: title || !touch,
     align: title ? 'centre' : 'bottom',
