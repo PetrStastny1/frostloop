@@ -558,6 +558,7 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
       ...(
         [
           ['follow', t('controlFollow')],
+          ['drag', t('controlDrag')],
           ['joystick', t('controlStick')],
           ['two-halves', t('controlHalves')],
           ['one-button', t('controlOne')],
@@ -586,13 +587,32 @@ export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
   )
 }
 
+/** Pictogram of the hold-to-steer cue: skater, dotted arrow, fingertip. */
+function steerCueIcon(): HTMLElement {
+  const node = el('span', { class: 'cue-icon', 'aria-hidden': 'true' })
+  node.innerHTML =
+    '<svg viewBox="0 0 52 22" width="52" height="22"><circle cx="6" cy="11" r="4.5" fill="currentColor"/>' +
+    '<g fill="currentColor" opacity="0.7"><circle cx="15" cy="11" r="1.7"/><circle cx="21" cy="11" r="1.7"/><circle cx="27" cy="11" r="1.7"/></g>' +
+    '<path d="M31 6.5 35.5 11 31 15.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<circle cx="45" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="45" cy="11" r="2.2" fill="currentColor"/></svg>'
+  return node
+}
+
 /** Start-of-run hint for the chosen steering, on touch or with a mouse and keyboard. */
 /** `solo`: the orbit help has faded, so the hint says the player now draws the loop. */
 export function steerHint(scheme: Settings['control'], keyboard: boolean, solo = false): HTMLElement {
+  if ((scheme === 'follow' || scheme === 'drag') && keyboard) {
+    return el('div', { class: 'hold-hint stacked' }, icon('mousePointer'), el('span', {}, el('b', {}, t('mouseHint')), el('small', {}, t(solo ? 'mouseSubSolo' : 'mouseSub'))))
+  }
   if (scheme === 'follow') {
-    return keyboard
-      ? el('div', { class: 'hold-hint stacked' }, icon('mousePointer'), el('span', {}, el('b', {}, t('mouseHint')), el('small', {}, t(solo ? 'mouseSubSolo' : 'mouseSub'))))
-      : el('div', { class: 'hold-hint stacked' }, icon('joystick'), el('span', {}, el('b', {}, t('followHint')), el('small', {}, t(solo ? 'followSubSolo' : 'followSub'))))
+    // One line, with the same dotted arrow the player then sees on the ice between the skater and the finger.
+    const line = el('b', {}, t('steerHint'))
+    return solo
+      ? el('div', { class: 'hold-hint stacked steer' }, steerCueIcon(), el('span', {}, line, el('small', {}, t('followSubSolo'))))
+      : el('div', { class: 'hold-hint steer', 'data-testid': 'steer-hint' }, steerCueIcon(), line)
+  }
+  if (scheme === 'drag') {
+    return el('div', { class: 'hold-hint stacked' }, icon('joystick'), el('span', {}, el('b', {}, t('followHint')), el('small', {}, t(solo ? 'followSubSolo' : 'followSub'))))
   }
   if (keyboard) return el('div', { class: 'key-hint' }, scheme === 'one-button' ? t('hold') : t('keysHint'))
   if (scheme === 'joystick') return el('div', { class: 'hold-hint' }, icon('hand'), t('fingerHint'))

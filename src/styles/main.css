@@ -326,6 +326,16 @@ input:focus-visible {
   color: var(--hud-ink-2);
 }
 
+.hold-hint .cue-icon {
+  display: inline-flex;
+  flex: none;
+}
+
+.hold-hint .cue-icon svg {
+  width: 52px;
+  height: 22px;
+}
+
 /* Floating joystick: placed at the thumb by a transform from main.ts. */
 #stick {
   position: absolute;
@@ -1076,6 +1086,11 @@ input:focus-visible {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
+}
+
+/* The default scheme gets the full first row; the four options share the two below. */
+.segmented.controls button:first-child {
+  grid-column: 1 / -1;
 }
 
 .segmented button[aria-pressed='true'] {

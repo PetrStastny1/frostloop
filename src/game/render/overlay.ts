@@ -22,6 +22,8 @@ export interface OverlayOptions {
   guide: 'none' | 'hold' | 'follow'
   /** Follow steering: the point the finger or cursor holds, in world units. */
   target: Vec | null
+  /** Hold-to-steer: the point on the ice the skater heads for; a dotted arrow on the ice points there. */
+  cue?: Vec | null
   enclosed: ReadonlySet<number>
   trail: readonly [string, string, string]
   itemScale: number
@@ -110,6 +112,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, run: RunState, p: Pro
   if (options.guide === 'hold' && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, p, centre, TURN_RADIUS + 4, now)
   if (options.guide === 'follow' && run.loops === 0) for (const centre of openingClusters(run)) drawFollowGuide(ctx, p, centre, now)
   if (options.target && !run.ended) drawFollowTarget(ctx, p, options.target, now)
+  if (options.cue && !run.ended) drawSteerCue(ctx, p, run, options.cue, now)
   drawClosingHint(ctx, p, run, now, trailColor(run.streak, options.trail))
   for (const item of run.items) {
     if (item.kind === 'relic') {
@@ -189,6 +192,58 @@ function drawFollowTarget(ctx: CanvasRenderingContext2D, p: Projection, target: 
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'
   ctx.lineWidth = 2.5
   traceCircle(ctx, p, target.x, target.y, 12 + Math.sin(now * 6) * 1.5)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** Dots of the steering cue, world units: the first one clear of the skater, then this far apart. */
+const CUE_START = 22
+const CUE_GAP = 15
+/** The cue stops short of the finger (which covers its end) and never runs longer than this. */
+const CUE_MAX = 120
+
+/**
+ * Hold-to-steer cue: a short dotted line on the ice from the skater toward the finger, ending in a chevron.
+ * The dots drift outward, so it reads as "this way" even while the skater is still turning to it.
+ */
+function drawSteerCue(ctx: CanvasRenderingContext2D, p: Projection, run: RunState, target: Vec, now: number): void {
+  const s = run.skater
+  const dx = target.x - s.x
+  const dy = target.y - s.y
+  const distance = Math.hypot(dx, dy)
+  const length = Math.min(CUE_MAX, distance - 18)
+  if (length < CUE_START + CUE_GAP) return
+  const ux = dx / distance
+  const uy = dy / distance
+  const drift = (now * 30) % CUE_GAP
+  ctx.save()
+  ctx.shadowColor = 'rgba(16, 40, 90, 0.55)'
+  ctx.shadowBlur = 3
+  for (let d = CUE_START + drift; d < length - 8; d += CUE_GAP) {
+    const fade = Math.min(1, (d - CUE_START) / 12) * (1 - (d / length) * 0.45)
+    const at = p.toScreen(s.x + ux * d, s.y + uy * d, 1)
+    ctx.globalAlpha = 0.85 * fade
+    ctx.fillStyle = '#ffffff'
+    ctx.beginPath()
+    ctx.arc(at.x, at.y, Math.max(1.6, 2.6 * at.scale), 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // Chevron at the end, lying on the ice.
+  const tip = { x: s.x + ux * length, y: s.y + uy * length }
+  const back = 11
+  const wing = 9
+  const a = p.toScreen(tip.x - ux * back - uy * wing, tip.y - uy * back + ux * wing, 1)
+  const b = p.toScreen(tip.x, tip.y, 1)
+  const c = p.toScreen(tip.x - ux * back + uy * wing, tip.y - uy * back - ux * wing, 1)
+  ctx.globalAlpha = 0.9
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = Math.max(2.2, 3.2 * b.scale)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(a.x, a.y)
+  ctx.lineTo(b.x, b.y)
+  ctx.lineTo(c.x, c.y)
   ctx.stroke()
   ctx.restore()
 }

@@ -118,6 +118,8 @@ interface SteerPointer {
 }
 
 let input: SteerInput = { left: false, right: false }
+/** Hold-to-steer: the point on the ice the skater is heading for, shown as a dotted cue while touching. */
+let cue: Vec | null = null
 const pointers = new Map<number, SteerPointer>()
 /** Desktop follow steering: the cursor over the lake, and whether a click in this run handed it the steering. */
 let mouse: { x: number; y: number } | null = null
@@ -641,6 +643,8 @@ function react(events: RunEvent[]): void {
 
 /** Finger steering on touch: CSS px between the fingertip and the point the skater steers to. */
 const TOUCH_LIFT = 40
+/** Hold-to-steer: a finger or cursor this close (CSS px) to the skater on screen keeps his heading. */
+const STEER_DEAD_ZONE = 36
 /** Joystick thumb travel (CSS px) below which the stick counts as centred. */
 const STICK_DEAD_ZONE = 12
 /** Joystick base radius in CSS px; the knob stops at its rim. */
@@ -673,16 +677,20 @@ function setSteer(): void {
   }
   const next: SteerInput = { left, right }
   const finger = steeringPointer()
-  const stickDrag = (f: SteerPointer) => {
-    next.press = true
-    if (Math.hypot(f.x - f.startX, f.y - f.startY) >= STICK_DEAD_ZONE) next.aim = Math.atan2(f.y - f.startY, f.x - f.startX)
-  }
+  cue = null
   if (scheme === 'follow') {
-    // Default. Touch: drag anywhere and the skater turns the way the thumb drags, so the thumb never sits on
-    // the skater or the treasure. Mouse: the skater follows the cursor after a click (as in Paper.io).
+    // Default, touch and mouse alike: hold anywhere (or move the cursor after a click) and the skater heads from
+    // where he is toward the finger. The camera carries him on, so he never reaches a thumb held below or beside him.
     next.coast = true
-    if (finger) stickDrag(finger)
-    else if (mouse && mouseSteers) next.target = toWorld(mouse.x, mouse.y)
+    const point = finger ?? (mouse && mouseSteers ? mouse : null)
+    if (point) towardPoint(next, point)
+  } else if (scheme === 'drag') {
+    // Option: drag anywhere and the skater turns the way the thumb drags. Mouse: as the default.
+    next.coast = true
+    if (finger) {
+      next.press = true
+      if (Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >= STICK_DEAD_ZONE) next.aim = Math.atan2(finger.y - finger.startY, finger.x - finger.startX)
+    } else if (mouse && mouseSteers) towardPoint(next, mouse)
   } else if (scheme === 'joystick') {
     // "Finger" option: the skater follows the fingertip itself (a little above it), or the cursor.
     next.coast = true
@@ -690,7 +698,23 @@ function setSteer(): void {
     else if (mouse && mouseSteers) next.target = toWorld(mouse.x, mouse.y)
   }
   input = next
-  drawStick(scheme === 'follow' ? finger : null)
+  drawStick(scheme === 'drag' ? finger : null)
+}
+
+/**
+ * Hold-to-steer toward a screen point. On the skater (within STEER_DEAD_ZONE px) the heading is kept;
+ * elsewhere the skater turns toward the point on the ice under it, with the usual turn limits and orbit help.
+ */
+function towardPoint(next: SteerInput, point: { x: number; y: number }): void {
+  next.press = true
+  const s = run.skater
+  const at = view.camera.toScreen(s.x, s.y)
+  if (Math.hypot(point.x - at.x, point.y - at.y) < STEER_DEAD_ZONE) {
+    next.aim = s.heading
+    return
+  }
+  next.target = toWorld(point.x, point.y)
+  cue = next.target
 }
 
 /** Floating joystick: the base appears where the thumb landed, the knob follows the thumb up to the rim. */
@@ -713,7 +737,7 @@ function releaseAll(): void {
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'run') return
   e.preventDefault()
-  if (e.pointerType === 'mouse' && (progress.settings.control === 'follow' || progress.settings.control === 'joystick')) {
+  if (e.pointerType === 'mouse' && (progress.settings.control === 'follow' || progress.settings.control === 'drag' || progress.settings.control === 'joystick')) {
     // A click hands steering to the cursor, which then steers without holding the button (as in Paper.io).
     mouse = { x: e.clientX, y: e.clientY }
     mouseSteers = true
@@ -823,6 +847,8 @@ function frame(now: number): void {
   if ((mode === 'run' || mode === 'title') && !manualClock) adaptResolution(realDt)
 
   if (mode === 'run' || mode === 'title') {
+    // A finger held still still steers: the skater and the camera move under it, so the aim is redone each frame.
+    if (mode === 'run' && (pointers.size > 0 || mouseSteers)) setSteer()
     if (fx.hitStop <= 0) {
       const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : autoplay ? () => botTraceInput(run, botMemory) : () => input
       react(advance(run, realDt, steer))
@@ -870,8 +896,9 @@ function frame(now: number): void {
   const trail = mode === 'title' ? TRAILS[0].colors : trailById(progress.trail).colors
   world?.render(run, view.camera, fx, now / 1000, { outfit: outfitById(progress.outfit), trail, enclosed, reduceMotion: reducedMotion.matches, itemScale: view.itemScale })
   drawOverlay(ctx, run, view.camera, fx, now / 1000, view.dpr, {
-    guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' ? 'follow' : 'hold',
-    target: mode === 'run' && input.target ? input.target : null,
+    guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' || progress.settings.control === 'drag' ? 'follow' : 'hold',
+    target: mode === 'run' && input.target && !cue ? input.target : null,
+    cue: mode === 'run' ? cue : null,
     enclosed,
     trail,
     itemScale: view.itemScale,
