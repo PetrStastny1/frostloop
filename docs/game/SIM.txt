@@ -1,126 +1,159 @@
 first-loop window (cluster ahead, hold start): 1.09–1.61 s = 0.53 s
 follow: finger spots within 40 units of the cluster that catch all four: with orbit help 100%, without 25%
-newcomer hold phone 390×844: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer tap  phone 390×844: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer drag phone 390×844: first paying loop median 6.5 s, within 10 s 100%, slowest 7.8 s
-newcomer hold phone 360×740: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer tap  phone 360×740: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer drag phone 360×740: first paying loop median 6.5 s, within 10 s 100%, slowest 7.8 s
-newcomer hold desktop: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer tap  desktop: first paying loop median 2.4 s, within 10 s 100%, slowest 2.4 s
-newcomer drag desktop: first paying loop median 6.7 s, within 10 s 100%, slowest 8.2 s
-decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), joystick: first paying loop median 3.3 s, within 5 s 67%, within 10 s 100%
+newcomer hold   phone 390×844: first paying loop median 3.0 s, within 10 s 100%, slowest 5.6 s
+newcomer tap    phone 390×844: first paying loop median 3.0 s, within 10 s 100%, slowest 4.7 s
+newcomer wander phone 390×844: first paying loop median 4.0 s, within 10 s 100%, slowest 6.1 s
+newcomer hold   phone 360×740: first paying loop median 3.0 s, within 10 s 100%, slowest 5.6 s
+newcomer tap    phone 360×740: first paying loop median 3.0 s, within 10 s 100%, slowest 4.7 s
+newcomer wander phone 360×740: first paying loop median 4.0 s, within 10 s 100%, slowest 6.1 s
+newcomer hold   desktop: first paying loop median 3.0 s, within 10 s 100%, slowest 5.6 s
+newcomer tap    desktop: first paying loop median 3.0 s, within 10 s 100%, slowest 4.7 s
+newcomer wander desktop: first paying loop median 4.0 s, within 10 s 100%, slowest 6.1 s
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), touch: first paying loop median 4.9 s, within 5 s 70%, within 10 s 100%
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), follow: first paying loop median 2.7 s, within 5 s 100%, within 10 s 100%
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), drag: first paying loop median 3.3 s, within 5 s 67%, within 10 s 100%
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), two-halves: first paying loop median 2.1 s, within 5 s 100%, within 10 s 100%
-slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), joystick: first paying loop median 5.1 s, within 5 s 47%, within 10 s 100%
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), touch: first paying loop median 5.2 s, within 5 s 22%, within 10 s 100%
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), follow: first paying loop median 3.2 s, within 5 s 87%, within 10 s 100%
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), drag: first paying loop median 5.1 s, within 5 s 47%, within 10 s 100%
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), two-halves: first paying loop median 2.3 s, within 5 s 97%, within 10 s 100%
-holder (critic: cursor on the richest group, 0.2 s, ±15), joystick: first paying loop median 4.1 s, within 5 s 63%, within 10 s 100%
+holder (critic: cursor on the richest group, 0.2 s, ±15), touch: first paying loop median 5.0 s, within 5 s 42%, within 10 s 100%
 holder (critic: cursor on the richest group, 0.2 s, ±15), follow: first paying loop median 2.8 s, within 5 s 100%, within 10 s 100%
+holder (critic: cursor on the richest group, 0.2 s, ±15), drag: first paying loop median 4.1 s, within 5 s 63%, within 10 s 100%
 holder (critic: cursor on the richest group, 0.2 s, ±15), two-halves: first paying loop median 2.1 s, within 5 s 100%, within 10 s 100%
 
-decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), joystick, per lake after the orbit help has faded (60 runs)
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), touch, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   91  loops 5.1  breaks 2.0  one run ≥ star score 100/200/330: 38% 0% 0%  bestLoop6 97%  streak3 88%  loops6 35%
-  mountain  lvl 1 coins  101  loops 4.2  breaks 3.8  stars 170/360/540: 12% 0% 0%  bestLoop8 58%  streak4 27%  cleanLoops4 15%
-  forest    lvl 2 coins  162  loops 5.1  breaks 4.3  stars 250/520/800: 7% 0% 0%  amber5 50%  loops7 13%  bestLoop9 52%
-  fjord     lvl 2 coins  196  loops 5.0  breaks 4.5  stars 300/620/950: 13% 0% 0%  fish2 48%  bestLoop10 75%  streak4 27%
-  glacier   lvl 3 coins  213  loops 5.2  breaks 4.9  stars 340/700/1080: 5% 0% 0%  gem12 68%  cleanLoops5 10%  bestLoop10 52%
-  canal     lvl 4 coins  253  loops 6.0  breaks 7.0  stars 420/860/1300: 2% 0% 0%  loops9 5%  streak4 12%  amber4 63%
-  aurora    lvl 5 coins  260  loops 5.9  breaks 7.1  stars 440/900/1350: 3% 0% 0%  orb3 28%  bestLoop10 92%  cleanLoops4 10%
-  crater    lvl 5 coins  331  loops 5.7  breaks 7.5  stars 520/1050/1600: 10% 0% 0%  cleanLoops4 8%  fish2 33%  bestLoop12 50%
+  mountain  lvl 1 coins  101  loops 4.2  breaks 3.8  one run ≥ star score 170/360/540: 12% 0% 0%  bestLoop8 58%  streak4 27%  cleanLoops4 15%
+  forest    lvl 2 coins  162  loops 5.1  breaks 4.3  one run ≥ star score 250/520/800: 7% 0% 0%  amber5 50%  loops7 13%  bestLoop9 52%
+  fjord     lvl 2 coins  196  loops 5.0  breaks 4.5  one run ≥ star score 300/620/950: 13% 0% 0%  fish2 48%  bestLoop10 75%  streak4 27%
+  glacier   lvl 3 coins  213  loops 5.2  breaks 4.9  one run ≥ star score 340/700/1080: 5% 0% 0%  gem12 68%  cleanLoops5 10%  bestLoop10 52%
+  canal     lvl 4 coins  253  loops 6.0  breaks 7.0  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 5%  streak4 12%  amber4 63%
+  aurora    lvl 5 coins  260  loops 5.9  breaks 7.1  one run ≥ star score 440/900/1350: 3% 0% 0%  orb3 28%  bestLoop10 92%  cleanLoops4 10%
+  crater    lvl 5 coins  331  loops 5.7  breaks 7.5  one run ≥ star score 520/1050/1600: 10% 0% 0%  cleanLoops4 8%  fish2 33%  bestLoop12 50%
 
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), follow, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins  104  loops 5.8  breaks 1.8  one run ≥ star score 100/200/330: 48% 2% 0%  bestLoop6 97%  streak3 88%  loops6 72%
-  mountain  lvl 1 coins  119  loops 5.0  breaks 3.4  stars 170/360/540: 15% 0% 0%  bestLoop8 75%  streak4 45%  cleanLoops4 28%
-  forest    lvl 2 coins  172  loops 5.7  breaks 4.1  stars 250/520/800: 7% 0% 0%  amber5 62%  loops7 25%  bestLoop9 38%
-  fjord     lvl 2 coins  223  loops 5.6  breaks 4.2  stars 300/620/950: 18% 0% 0%  fish2 40%  bestLoop10 73%  streak4 35%
-  glacier   lvl 3 coins  228  loops 6.0  breaks 4.3  stars 340/700/1080: 3% 0% 0%  gem12 78%  cleanLoops5 8%  bestLoop10 50%
-  canal     lvl 4 coins  269  loops 6.6  breaks 6.7  stars 420/860/1300: 2% 0% 0%  loops9 12%  streak4 30%  amber4 67%
-  aurora    lvl 5 coins  275  loops 7.3  breaks 6.2  stars 440/900/1350: 8% 0% 0%  orb3 38%  bestLoop10 77%  cleanLoops4 17%
-  crater    lvl 5 coins  356  loops 6.5  breaks 7.2  stars 520/1050/1600: 13% 0% 0%  cleanLoops4 5%  fish2 30%  bestLoop12 38%
+  mountain  lvl 1 coins  119  loops 5.0  breaks 3.4  one run ≥ star score 170/360/540: 15% 0% 0%  bestLoop8 75%  streak4 45%  cleanLoops4 28%
+  forest    lvl 2 coins  172  loops 5.7  breaks 4.1  one run ≥ star score 250/520/800: 7% 0% 0%  amber5 62%  loops7 25%  bestLoop9 38%
+  fjord     lvl 2 coins  223  loops 5.6  breaks 4.2  one run ≥ star score 300/620/950: 18% 0% 0%  fish2 40%  bestLoop10 73%  streak4 35%
+  glacier   lvl 3 coins  228  loops 6.0  breaks 4.3  one run ≥ star score 340/700/1080: 3% 0% 0%  gem12 78%  cleanLoops5 8%  bestLoop10 50%
+  canal     lvl 4 coins  269  loops 6.6  breaks 6.7  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 12%  streak4 30%  amber4 67%
+  aurora    lvl 5 coins  275  loops 7.3  breaks 6.2  one run ≥ star score 440/900/1350: 8% 0% 0%  orb3 38%  bestLoop10 77%  cleanLoops4 17%
+  crater    lvl 5 coins  356  loops 6.5  breaks 7.2  one run ≥ star score 520/1050/1600: 13% 0% 0%  cleanLoops4 5%  fish2 30%  bestLoop12 38%
+
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), drag, per lake after the orbit help has faded (60 runs)
+  pond      lvl 0 coins   91  loops 5.1  breaks 2.0  one run ≥ star score 100/200/330: 38% 0% 0%  bestLoop6 97%  streak3 88%  loops6 35%
+  mountain  lvl 1 coins  101  loops 4.2  breaks 3.8  one run ≥ star score 170/360/540: 12% 0% 0%  bestLoop8 58%  streak4 27%  cleanLoops4 15%
+  forest    lvl 2 coins  162  loops 5.1  breaks 4.3  one run ≥ star score 250/520/800: 7% 0% 0%  amber5 50%  loops7 13%  bestLoop9 52%
+  fjord     lvl 2 coins  196  loops 5.0  breaks 4.5  one run ≥ star score 300/620/950: 13% 0% 0%  fish2 48%  bestLoop10 75%  streak4 27%
+  glacier   lvl 3 coins  213  loops 5.2  breaks 4.9  one run ≥ star score 340/700/1080: 5% 0% 0%  gem12 68%  cleanLoops5 10%  bestLoop10 52%
+  canal     lvl 4 coins  253  loops 6.0  breaks 7.0  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 5%  streak4 12%  amber4 63%
+  aurora    lvl 5 coins  260  loops 5.9  breaks 7.1  one run ≥ star score 440/900/1350: 3% 0% 0%  orb3 28%  bestLoop10 92%  cleanLoops4 10%
+  crater    lvl 5 coins  331  loops 5.7  breaks 7.5  one run ≥ star score 520/1050/1600: 10% 0% 0%  cleanLoops4 8%  fish2 33%  bestLoop12 50%
 
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), two-halves, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   88  loops 6.8  breaks 1.3  one run ≥ star score 100/200/330: 25% 0% 0%  bestLoop6 83%  streak3 100%  loops6 93%
-  mountain  lvl 1 coins  125  loops 6.8  breaks 2.6  stars 170/360/540: 10% 0% 0%  bestLoop8 60%  streak4 65%  cleanLoops4 55%
-  forest    lvl 2 coins  155  loops 7.3  breaks 2.8  stars 250/520/800: 3% 0% 0%  amber5 67%  loops7 72%  bestLoop9 18%
-  fjord     lvl 2 coins  194  loops 7.7  breaks 3.7  stars 300/620/950: 5% 0% 0%  fish2 38%  bestLoop10 50%  streak4 68%
-  glacier   lvl 3 coins  158  loops 8.1  breaks 3.9  stars 340/700/1080: 0% 0% 0%  gem12 57%  cleanLoops5 25%  bestLoop10 5%
-  canal     lvl 4 coins  200  loops 8.3  breaks 6.3  stars 420/860/1300: 2% 0% 0%  loops9 45%  streak4 52%  amber4 63%
-  aurora    lvl 5 coins  183  loops 9.5  breaks 6.2  stars 440/900/1350: 0% 0% 0%  orb3 25%  bestLoop10 25%  cleanLoops4 37%
-  crater    lvl 5 coins  250  loops 9.4  breaks 6.3  stars 520/1050/1600: 2% 0% 0%  cleanLoops4 32%  fish2 42%  bestLoop12 8%
+  mountain  lvl 1 coins  125  loops 6.8  breaks 2.6  one run ≥ star score 170/360/540: 10% 0% 0%  bestLoop8 60%  streak4 65%  cleanLoops4 55%
+  forest    lvl 2 coins  155  loops 7.3  breaks 2.8  one run ≥ star score 250/520/800: 3% 0% 0%  amber5 67%  loops7 72%  bestLoop9 18%
+  fjord     lvl 2 coins  194  loops 7.7  breaks 3.7  one run ≥ star score 300/620/950: 5% 0% 0%  fish2 38%  bestLoop10 50%  streak4 68%
+  glacier   lvl 3 coins  158  loops 8.1  breaks 3.9  one run ≥ star score 340/700/1080: 0% 0% 0%  gem12 57%  cleanLoops5 25%  bestLoop10 5%
+  canal     lvl 4 coins  200  loops 8.3  breaks 6.3  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 45%  streak4 52%  amber4 63%
+  aurora    lvl 5 coins  183  loops 9.5  breaks 6.2  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 25%  bestLoop10 25%  cleanLoops4 37%
+  crater    lvl 5 coins  250  loops 9.4  breaks 6.3  one run ≥ star score 520/1050/1600: 2% 0% 0%  cleanLoops4 32%  fish2 42%  bestLoop12 8%
 
-slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), joystick, per lake after the orbit help has faded (60 runs)
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), touch, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   25  loops 1.8  breaks 2.3  one run ≥ star score 100/200/330: 2% 0% 0%  bestLoop6 47%  streak3 22%  loops6 0%
-  mountain  lvl 1 coins   84  loops 3.1  breaks 3.7  stars 170/360/540: 3% 0% 0%  bestLoop8 65%  streak4 12%  cleanLoops4 10%
-  forest    lvl 2 coins  144  loops 4.0  breaks 4.5  stars 250/520/800: 7% 0% 0%  amber5 32%  loops7 3%  bestLoop9 65%
-  fjord     lvl 2 coins  149  loops 3.3  breaks 5.1  stars 300/620/950: 3% 0% 0%  fish2 27%  bestLoop10 68%  streak4 5%
-  glacier   lvl 3 coins  160  loops 4.0  breaks 5.3  stars 340/700/1080: 2% 0% 0%  gem12 40%  cleanLoops5 5%  bestLoop10 50%
-  canal     lvl 4 coins  179  loops 3.9  breaks 8.3  stars 420/860/1300: 2% 0% 0%  loops9 0%  streak4 3%  amber4 37%
-  aurora    lvl 5 coins  200  loops 4.2  breaks 7.8  stars 440/900/1350: 0% 0% 0%  orb3 17%  bestLoop10 78%  cleanLoops4 5%
-  crater    lvl 5 coins  239  loops 3.9  breaks 8.3  stars 520/1050/1600: 0% 0% 0%  cleanLoops4 0%  fish2 27%  bestLoop12 57%
+  mountain  lvl 1 coins   84  loops 3.1  breaks 3.7  one run ≥ star score 170/360/540: 3% 0% 0%  bestLoop8 65%  streak4 12%  cleanLoops4 10%
+  forest    lvl 2 coins  144  loops 4.0  breaks 4.5  one run ≥ star score 250/520/800: 7% 0% 0%  amber5 32%  loops7 3%  bestLoop9 65%
+  fjord     lvl 2 coins  149  loops 3.3  breaks 5.1  one run ≥ star score 300/620/950: 3% 0% 0%  fish2 27%  bestLoop10 68%  streak4 5%
+  glacier   lvl 3 coins  160  loops 4.0  breaks 5.3  one run ≥ star score 340/700/1080: 2% 0% 0%  gem12 40%  cleanLoops5 5%  bestLoop10 50%
+  canal     lvl 4 coins  179  loops 3.9  breaks 8.3  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 0%  streak4 3%  amber4 37%
+  aurora    lvl 5 coins  200  loops 4.2  breaks 7.8  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 17%  bestLoop10 78%  cleanLoops4 5%
+  crater    lvl 5 coins  239  loops 3.9  breaks 8.3  one run ≥ star score 520/1050/1600: 0% 0% 0%  cleanLoops4 0%  fish2 27%  bestLoop12 57%
 
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), follow, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   55  loops 5.0  breaks 1.5  one run ≥ star score 100/200/330: 5% 0% 0%  bestLoop6 65%  streak3 87%  loops6 43%
-  mountain  lvl 1 coins   79  loops 4.8  breaks 3.1  stars 170/360/540: 3% 0% 0%  bestLoop8 45%  streak4 33%  cleanLoops4 30%
-  forest    lvl 2 coins   99  loops 5.4  breaks 3.8  stars 250/520/800: 0% 0% 0%  amber5 27%  loops7 18%  bestLoop9 27%
-  fjord     lvl 2 coins  109  loops 5.5  breaks 4.5  stars 300/620/950: 2% 0% 0%  fish2 30%  bestLoop10 18%  streak4 43%
-  glacier   lvl 3 coins  124  loops 5.9  breaks 4.0  stars 340/700/1080: 0% 0% 0%  gem12 28%  cleanLoops5 12%  bestLoop10 8%
-  canal     lvl 4 coins  158  loops 7.2  breaks 6.0  stars 420/860/1300: 0% 0% 0%  loops9 23%  streak4 35%  amber4 57%
-  aurora    lvl 5 coins  163  loops 8.2  breaks 6.0  stars 440/900/1350: 0% 0% 0%  orb3 25%  bestLoop10 33%  cleanLoops4 28%
-  crater    lvl 5 coins  175  loops 7.1  breaks 7.1  stars 520/1050/1600: 2% 0% 0%  cleanLoops4 10%  fish2 27%  bestLoop12 5%
+  mountain  lvl 1 coins   79  loops 4.8  breaks 3.1  one run ≥ star score 170/360/540: 3% 0% 0%  bestLoop8 45%  streak4 33%  cleanLoops4 30%
+  forest    lvl 2 coins   99  loops 5.4  breaks 3.8  one run ≥ star score 250/520/800: 0% 0% 0%  amber5 27%  loops7 18%  bestLoop9 27%
+  fjord     lvl 2 coins  109  loops 5.5  breaks 4.5  one run ≥ star score 300/620/950: 2% 0% 0%  fish2 30%  bestLoop10 18%  streak4 43%
+  glacier   lvl 3 coins  124  loops 5.9  breaks 4.0  one run ≥ star score 340/700/1080: 0% 0% 0%  gem12 28%  cleanLoops5 12%  bestLoop10 8%
+  canal     lvl 4 coins  158  loops 7.2  breaks 6.0  one run ≥ star score 420/860/1300: 0% 0% 0%  loops9 23%  streak4 35%  amber4 57%
+  aurora    lvl 5 coins  163  loops 8.2  breaks 6.0  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 25%  bestLoop10 33%  cleanLoops4 28%
+  crater    lvl 5 coins  175  loops 7.1  breaks 7.1  one run ≥ star score 520/1050/1600: 2% 0% 0%  cleanLoops4 10%  fish2 27%  bestLoop12 5%
+
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), drag, per lake after the orbit help has faded (60 runs)
+  pond      lvl 0 coins   25  loops 1.8  breaks 2.3  one run ≥ star score 100/200/330: 2% 0% 0%  bestLoop6 47%  streak3 22%  loops6 0%
+  mountain  lvl 1 coins   84  loops 3.1  breaks 3.7  one run ≥ star score 170/360/540: 3% 0% 0%  bestLoop8 65%  streak4 12%  cleanLoops4 10%
+  forest    lvl 2 coins  144  loops 4.0  breaks 4.5  one run ≥ star score 250/520/800: 7% 0% 0%  amber5 32%  loops7 3%  bestLoop9 65%
+  fjord     lvl 2 coins  149  loops 3.3  breaks 5.1  one run ≥ star score 300/620/950: 3% 0% 0%  fish2 27%  bestLoop10 68%  streak4 5%
+  glacier   lvl 3 coins  160  loops 4.0  breaks 5.3  one run ≥ star score 340/700/1080: 2% 0% 0%  gem12 40%  cleanLoops5 5%  bestLoop10 50%
+  canal     lvl 4 coins  179  loops 3.9  breaks 8.3  one run ≥ star score 420/860/1300: 2% 0% 0%  loops9 0%  streak4 3%  amber4 37%
+  aurora    lvl 5 coins  200  loops 4.2  breaks 7.8  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 17%  bestLoop10 78%  cleanLoops4 5%
+  crater    lvl 5 coins  239  loops 3.9  breaks 8.3  one run ≥ star score 520/1050/1600: 0% 0% 0%  cleanLoops4 0%  fish2 27%  bestLoop12 57%
 
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), two-halves, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   51  loops 5.2  breaks 1.6  one run ≥ star score 100/200/330: 2% 0% 0%  bestLoop6 58%  streak3 82%  loops6 37%
-  mountain  lvl 1 coins   79  loops 5.6  breaks 2.8  stars 170/360/540: 2% 0% 0%  bestLoop8 37%  streak4 55%  cleanLoops4 48%
-  forest    lvl 2 coins   94  loops 5.7  breaks 3.5  stars 250/520/800: 0% 0% 0%  amber5 30%  loops7 33%  bestLoop9 7%
-  fjord     lvl 2 coins  110  loops 5.8  breaks 4.0  stars 300/620/950: 2% 0% 0%  fish2 25%  bestLoop10 28%  streak4 25%
-  glacier   lvl 3 coins  107  loops 5.9  breaks 3.9  stars 340/700/1080: 0% 0% 0%  gem12 23%  cleanLoops5 13%  bestLoop10 3%
-  canal     lvl 4 coins  121  loops 5.9  breaks 6.4  stars 420/860/1300: 0% 0% 0%  loops9 2%  streak4 17%  amber4 37%
-  aurora    lvl 5 coins  114  loops 7.3  breaks 6.4  stars 440/900/1350: 0% 0% 0%  orb3 15%  bestLoop10 15%  cleanLoops4 25%
-  crater    lvl 5 coins  143  loops 6.6  breaks 7.4  stars 520/1050/1600: 0% 0% 0%  cleanLoops4 10%  fish2 32%  bestLoop12 3%
+  mountain  lvl 1 coins   79  loops 5.6  breaks 2.8  one run ≥ star score 170/360/540: 2% 0% 0%  bestLoop8 37%  streak4 55%  cleanLoops4 48%
+  forest    lvl 2 coins   94  loops 5.7  breaks 3.5  one run ≥ star score 250/520/800: 0% 0% 0%  amber5 30%  loops7 33%  bestLoop9 7%
+  fjord     lvl 2 coins  110  loops 5.8  breaks 4.0  one run ≥ star score 300/620/950: 2% 0% 0%  fish2 25%  bestLoop10 28%  streak4 25%
+  glacier   lvl 3 coins  107  loops 5.9  breaks 3.9  one run ≥ star score 340/700/1080: 0% 0% 0%  gem12 23%  cleanLoops5 13%  bestLoop10 3%
+  canal     lvl 4 coins  121  loops 5.9  breaks 6.4  one run ≥ star score 420/860/1300: 0% 0% 0%  loops9 2%  streak4 17%  amber4 37%
+  aurora    lvl 5 coins  114  loops 7.3  breaks 6.4  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 15%  bestLoop10 15%  cleanLoops4 25%
+  crater    lvl 5 coins  143  loops 6.6  breaks 7.4  one run ≥ star score 520/1050/1600: 0% 0% 0%  cleanLoops4 10%  fish2 32%  bestLoop12 3%
 
-holder (critic: cursor on the richest group, 0.2 s, ±15), joystick, per lake after the orbit help has faded (60 runs)
+holder (critic: cursor on the richest group, 0.2 s, ±15), touch, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   86  loops 4.6  breaks 1.4  one run ≥ star score 100/200/330: 28% 0% 0%  bestLoop6 95%  streak3 88%  loops6 18%
-  mountain  lvl 1 coins   95  loops 3.7  breaks 4.0  stars 170/360/540: 7% 0% 0%  bestLoop8 70%  streak4 17%  cleanLoops4 17%
-  forest    lvl 2 coins  159  loops 4.6  breaks 4.2  stars 250/520/800: 8% 0% 0%  amber5 50%  loops7 7%  bestLoop9 47%
-  fjord     lvl 2 coins  196  loops 4.1  breaks 5.0  stars 300/620/950: 13% 0% 0%  fish2 45%  bestLoop10 70%  streak4 17%
-  glacier   lvl 3 coins  184  loops 4.5  breaks 5.3  stars 340/700/1080: 3% 0% 0%  gem12 48%  cleanLoops5 5%  bestLoop10 45%
-  canal     lvl 4 coins  230  loops 5.2  breaks 7.2  stars 420/860/1300: 3% 0% 0%  loops9 3%  streak4 23%  amber4 57%
-  aurora    lvl 5 coins  242  loops 5.8  breaks 7.7  stars 440/900/1350: 7% 0% 0%  orb3 33%  bestLoop10 75%  cleanLoops4 7%
-  crater    lvl 5 coins  308  loops 4.8  breaks 8.2  stars 520/1050/1600: 8% 0% 0%  cleanLoops4 5%  fish2 30%  bestLoop12 65%
+  mountain  lvl 1 coins   95  loops 3.7  breaks 4.0  one run ≥ star score 170/360/540: 7% 0% 0%  bestLoop8 70%  streak4 17%  cleanLoops4 17%
+  forest    lvl 2 coins  159  loops 4.6  breaks 4.2  one run ≥ star score 250/520/800: 8% 0% 0%  amber5 50%  loops7 7%  bestLoop9 47%
+  fjord     lvl 2 coins  196  loops 4.1  breaks 5.0  one run ≥ star score 300/620/950: 13% 0% 0%  fish2 45%  bestLoop10 70%  streak4 17%
+  glacier   lvl 3 coins  184  loops 4.5  breaks 5.3  one run ≥ star score 340/700/1080: 3% 0% 0%  gem12 48%  cleanLoops5 5%  bestLoop10 45%
+  canal     lvl 4 coins  230  loops 5.2  breaks 7.2  one run ≥ star score 420/860/1300: 3% 0% 0%  loops9 3%  streak4 23%  amber4 57%
+  aurora    lvl 5 coins  242  loops 5.8  breaks 7.7  one run ≥ star score 440/900/1350: 7% 0% 0%  orb3 33%  bestLoop10 75%  cleanLoops4 7%
+  crater    lvl 5 coins  308  loops 4.8  breaks 8.2  one run ≥ star score 520/1050/1600: 8% 0% 0%  cleanLoops4 5%  fish2 30%  bestLoop12 65%
 
 holder (critic: cursor on the richest group, 0.2 s, ±15), follow, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   70  loops 7.5  breaks 1.5  one run ≥ star score 100/200/330: 5% 0% 0%  bestLoop6 60%  streak3 98%  loops6 95%
-  mountain  lvl 1 coins   87  loops 7.3  breaks 2.5  stars 170/360/540: 0% 0% 0%  bestLoop8 10%  streak4 80%  cleanLoops4 62%
-  forest    lvl 2 coins  124  loops 8.6  breaks 2.8  stars 250/520/800: 0% 0% 0%  amber5 63%  loops7 98%  bestLoop9 12%
-  fjord     lvl 2 coins  118  loops 7.6  breaks 3.8  stars 300/620/950: 0% 0% 0%  fish2 48%  bestLoop10 3%  streak4 65%
-  glacier   lvl 3 coins  164  loops 9.6  breaks 3.1  stars 340/700/1080: 0% 0% 0%  gem12 68%  cleanLoops5 47%  bestLoop10 3%
-  canal     lvl 4 coins  155  loops 9.4  breaks 6.4  stars 420/860/1300: 0% 0% 0%  loops9 65%  streak4 68%  amber4 52%
-  aurora    lvl 5 coins  173  loops 10.4  breaks 6.0  stars 440/900/1350: 0% 0% 0%  orb3 38%  bestLoop10 18%  cleanLoops4 32%
-  crater    lvl 5 coins  227  loops 10.2  breaks 6.2  stars 520/1050/1600: 0% 0% 0%  cleanLoops4 32%  fish2 43%  bestLoop12 2%
+  mountain  lvl 1 coins   87  loops 7.3  breaks 2.5  one run ≥ star score 170/360/540: 0% 0% 0%  bestLoop8 10%  streak4 80%  cleanLoops4 62%
+  forest    lvl 2 coins  124  loops 8.6  breaks 2.8  one run ≥ star score 250/520/800: 0% 0% 0%  amber5 63%  loops7 98%  bestLoop9 12%
+  fjord     lvl 2 coins  118  loops 7.6  breaks 3.8  one run ≥ star score 300/620/950: 0% 0% 0%  fish2 48%  bestLoop10 3%  streak4 65%
+  glacier   lvl 3 coins  164  loops 9.6  breaks 3.1  one run ≥ star score 340/700/1080: 0% 0% 0%  gem12 68%  cleanLoops5 47%  bestLoop10 3%
+  canal     lvl 4 coins  155  loops 9.4  breaks 6.4  one run ≥ star score 420/860/1300: 0% 0% 0%  loops9 65%  streak4 68%  amber4 52%
+  aurora    lvl 5 coins  173  loops 10.4  breaks 6.0  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 38%  bestLoop10 18%  cleanLoops4 32%
+  crater    lvl 5 coins  227  loops 10.2  breaks 6.2  one run ≥ star score 520/1050/1600: 0% 0% 0%  cleanLoops4 32%  fish2 43%  bestLoop12 2%
+
+holder (critic: cursor on the richest group, 0.2 s, ±15), drag, per lake after the orbit help has faded (60 runs)
+  pond      lvl 0 coins   86  loops 4.6  breaks 1.4  one run ≥ star score 100/200/330: 28% 0% 0%  bestLoop6 95%  streak3 88%  loops6 18%
+  mountain  lvl 1 coins   95  loops 3.7  breaks 4.0  one run ≥ star score 170/360/540: 7% 0% 0%  bestLoop8 70%  streak4 17%  cleanLoops4 17%
+  forest    lvl 2 coins  159  loops 4.6  breaks 4.2  one run ≥ star score 250/520/800: 8% 0% 0%  amber5 50%  loops7 7%  bestLoop9 47%
+  fjord     lvl 2 coins  196  loops 4.1  breaks 5.0  one run ≥ star score 300/620/950: 13% 0% 0%  fish2 45%  bestLoop10 70%  streak4 17%
+  glacier   lvl 3 coins  184  loops 4.5  breaks 5.3  one run ≥ star score 340/700/1080: 3% 0% 0%  gem12 48%  cleanLoops5 5%  bestLoop10 45%
+  canal     lvl 4 coins  230  loops 5.2  breaks 7.2  one run ≥ star score 420/860/1300: 3% 0% 0%  loops9 3%  streak4 23%  amber4 57%
+  aurora    lvl 5 coins  242  loops 5.8  breaks 7.7  one run ≥ star score 440/900/1350: 7% 0% 0%  orb3 33%  bestLoop10 75%  cleanLoops4 7%
+  crater    lvl 5 coins  308  loops 4.8  breaks 8.2  one run ≥ star score 520/1050/1600: 8% 0% 0%  cleanLoops4 5%  fish2 30%  bestLoop12 65%
 
 holder (critic: cursor on the richest group, 0.2 s, ±15), two-halves, per lake after the orbit help has faded (60 runs)
   pond      lvl 0 coins   56  loops 6.2  breaks 1.5  one run ≥ star score 100/200/330: 2% 0% 0%  bestLoop6 48%  streak3 95%  loops6 72%
-  mountain  lvl 1 coins   78  loops 6.3  breaks 3.0  stars 170/360/540: 0% 0% 0%  bestLoop8 13%  streak4 72%  cleanLoops4 57%
-  forest    lvl 2 coins   93  loops 7.0  breaks 3.5  stars 250/520/800: 0% 0% 0%  amber5 27%  loops7 62%  bestLoop9 8%
-  fjord     lvl 2 coins  106  loops 6.8  breaks 4.1  stars 300/620/950: 0% 0% 0%  fish2 47%  bestLoop10 3%  streak4 50%
-  glacier   lvl 3 coins  107  loops 7.5  breaks 3.9  stars 340/700/1080: 0% 0% 0%  gem12 35%  cleanLoops5 25%  bestLoop10 0%
-  canal     lvl 4 coins  119  loops 7.7  breaks 7.2  stars 420/860/1300: 0% 0% 0%  loops9 35%  streak4 30%  amber4 42%
-  aurora    lvl 5 coins  132  loops 8.2  breaks 6.7  stars 440/900/1350: 0% 0% 0%  orb3 33%  bestLoop10 13%  cleanLoops4 27%
-  crater    lvl 5 coins  173  loops 8.4  breaks 7.3  stars 520/1050/1600: 0% 0% 0%  cleanLoops4 22%  fish2 37%  bestLoop12 10%
+  mountain  lvl 1 coins   78  loops 6.3  breaks 3.0  one run ≥ star score 170/360/540: 0% 0% 0%  bestLoop8 13%  streak4 72%  cleanLoops4 57%
+  forest    lvl 2 coins   93  loops 7.0  breaks 3.5  one run ≥ star score 250/520/800: 0% 0% 0%  amber5 27%  loops7 62%  bestLoop9 8%
+  fjord     lvl 2 coins  106  loops 6.8  breaks 4.1  one run ≥ star score 300/620/950: 0% 0% 0%  fish2 47%  bestLoop10 3%  streak4 50%
+  glacier   lvl 3 coins  107  loops 7.5  breaks 3.9  one run ≥ star score 340/700/1080: 0% 0% 0%  gem12 35%  cleanLoops5 25%  bestLoop10 0%
+  canal     lvl 4 coins  119  loops 7.7  breaks 7.2  one run ≥ star score 420/860/1300: 0% 0% 0%  loops9 35%  streak4 30%  amber4 42%
+  aurora    lvl 5 coins  132  loops 8.2  breaks 6.7  one run ≥ star score 440/900/1350: 0% 0% 0%  orb3 33%  bestLoop10 13%  cleanLoops4 27%
+  crater    lvl 5 coins  173  loops 8.4  breaks 7.3  one run ≥ star score 520/1050/1600: 0% 0% 0%  cleanLoops4 22%  fish2 37%  bestLoop12 10%
 
-decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), joystick, 16 careers from a fresh save (median)
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), touch, 16 careers from a fresh save (median)
   first upgrade after run 1
-  pond      reached   0.0 min   coins/run  115   runs 2.3
-  mountain  reached   1.7 min   coins/run  132   runs 4.2
-  forest    reached   5.6 min   coins/run  217   runs 2.9
-  fjord     reached   8.7 min   coins/run  253   runs 3.3
-  glacier   reached  12.0 min   coins/run  247   runs 3.7
-  canal     reached  16.4 min   coins/run  283   runs 5.3
-  aurora    reached  20.6 min   coins/run  290   runs 4.3
-  crater    reached  26.9 min   coins/run  407   runs 11.3
+  pond      reached   0.0 min   coins/run  110   runs 2.3
+  mountain  reached   1.7 min   coins/run  127   runs 4.3
+  forest    reached   5.6 min   coins/run  215   runs 3.3
+  fjord     reached   8.7 min   coins/run  244   runs 3.4
+  glacier   reached  13.1 min   coins/run  265   runs 3.4
+  canal     reached  16.4 min   coins/run  300   runs 4.9
+  aurora    reached  20.7 min   coins/run  298   runs 4.3
+  crater    reached  26.9 min   coins/run  400   runs 11.4
   coins/run over the career 283
-  all lakes open 26.9 min, all upgrades maxed 41.4 min, runs 37, coins left for trails 140
+  all lakes open 26.9 min, all upgrades maxed 41.4 min, runs 37, coins left for trails 195
 
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), follow, 16 careers from a fresh save (median)
   first upgrade after run 1
@@ -135,6 +168,19 @@ decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), follow, 16 careers from
   coins/run over the career 302
   all lakes open 26.9 min, all upgrades maxed 38.8 min, runs 35, coins left for trails 232
 
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), drag, 16 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run  115   runs 2.3
+  mountain  reached   1.7 min   coins/run  132   runs 4.2
+  forest    reached   5.6 min   coins/run  217   runs 2.9
+  fjord     reached   8.7 min   coins/run  253   runs 3.3
+  glacier   reached  12.0 min   coins/run  247   runs 3.7
+  canal     reached  16.4 min   coins/run  283   runs 5.3
+  aurora    reached  20.6 min   coins/run  290   runs 4.3
+  crater    reached  26.9 min   coins/run  407   runs 11.3
+  coins/run over the career 283
+  all lakes open 26.9 min, all upgrades maxed 41.4 min, runs 37, coins left for trails 140
+
 decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), two-halves, 16 careers from a fresh save (median)
   first upgrade after run 1
   pond      reached   0.0 min   coins/run   97   runs 2.8
@@ -148,18 +194,18 @@ decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), two-halves, 16 careers 
   coins/run over the career 188
   all lakes open 76.1 min, all upgrades maxed 65.1 min, runs 66, coins left for trails 1181
 
-slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), joystick, 16 careers from a fresh save (median)
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), touch, 16 careers from a fresh save (median)
   first upgrade after run 1
-  pond      reached   0.0 min   coins/run   71   runs 3.9
-  mountain  reached   3.4 min   coins/run  119   runs 5.4
-  forest    reached   8.3 min   coins/run  174   runs 4.0
-  fjord     reached  13.5 min   coins/run  212   runs 4.1
-  glacier   reached  17.1 min   coins/run  200   runs 5.6
-  canal     reached  24.7 min   coins/run  219   runs 12.7
-  aurora    reached  38.7 min   coins/run  252   runs 5.5
-  crater    reached  42.3 min   coins/run  284   runs 10.6
+  pond      reached   0.0 min   coins/run   77   runs 3.6
+  mountain  reached   2.6 min   coins/run  121   runs 5.8
+  forest    reached   8.6 min   coins/run  180   runs 3.9
+  fjord     reached  12.8 min   coins/run  210   runs 4.4
+  glacier   reached  17.8 min   coins/run  204   runs 5.3
+  canal     reached  23.6 min   coins/run  218   runs 15.4
+  aurora    reached  41.4 min   coins/run  248   runs 5.8
+  crater    reached  50.5 min   coins/run  287   runs 9.0
   coins/run over the career 208
-  all lakes open 42.3 min, all upgrades maxed 57.9 min, runs 52, coins left for trails 282
+  all lakes open 50.5 min, all upgrades maxed 57.8 min, runs 52, coins left for trails 166
 
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), follow, 16 careers from a fresh save (median)
   first upgrade after run 1
@@ -174,6 +220,19 @@ slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), follow, 16 careers from 
   coins/run over the career 183
   all lakes open 58.4 min, all upgrades maxed 64.6 min, runs 57, coins left for trails 271
 
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), drag, 16 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run   71   runs 3.9
+  mountain  reached   3.4 min   coins/run  119   runs 5.4
+  forest    reached   8.3 min   coins/run  174   runs 4.0
+  fjord     reached  13.5 min   coins/run  212   runs 4.1
+  glacier   reached  17.1 min   coins/run  200   runs 5.6
+  canal     reached  24.7 min   coins/run  219   runs 12.7
+  aurora    reached  38.7 min   coins/run  252   runs 5.5
+  crater    reached  42.3 min   coins/run  284   runs 10.6
+  coins/run over the career 208
+  all lakes open 42.3 min, all upgrades maxed 57.9 min, runs 52, coins left for trails 282
+
 slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), two-halves, 16 careers from a fresh save (median)
   first upgrade after run 1
   pond      reached   0.0 min   coins/run   60   runs 4.4
@@ -187,18 +246,18 @@ slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), two-halves, 16 careers f
   coins/run over the career 101
   all lakes open Infinity min, all upgrades maxed Infinity min, runs 106, coins left for trails 619
 
-holder (critic: cursor on the richest group, 0.2 s, ±15), joystick, 16 careers from a fresh save (median)
+holder (critic: cursor on the richest group, 0.2 s, ±15), touch, 16 careers from a fresh save (median)
   first upgrade after run 1
-  pond      reached   0.0 min   coins/run  104   runs 2.7
-  mountain  reached   2.6 min   coins/run  129   runs 5.4
-  forest    reached   6.6 min   coins/run  203   runs 3.1
-  fjord     reached   9.8 min   coins/run  248   runs 3.7
-  glacier   reached  14.8 min   coins/run  230   runs 4.1
-  canal     reached  18.2 min   coins/run  267   runs 6.5
-  aurora    reached  27.5 min   coins/run  263   runs 5.6
-  crater    reached  34.0 min   coins/run  352   runs 11.0
-  coins/run over the career 251
-  all lakes open 34.0 min, all upgrades maxed 46.9 min, runs 42, coins left for trails 235
+  pond      reached   0.0 min   coins/run  118   runs 2.4
+  mountain  reached   1.7 min   coins/run  130   runs 5.2
+  forest    reached   6.5 min   coins/run  203   runs 3.1
+  fjord     reached   9.8 min   coins/run  239   runs 4.0
+  glacier   reached  13.8 min   coins/run  236   runs 3.8
+  canal     reached  17.7 min   coins/run  268   runs 6.5
+  aurora    reached  25.6 min   coins/run  275   runs 4.8
+  crater    reached  32.8 min   coins/run  346   runs 11.8
+  coins/run over the career 255
+  all lakes open 32.8 min, all upgrades maxed 47.0 min, runs 42, coins left for trails 250
 
 holder (critic: cursor on the richest group, 0.2 s, ±15), follow, 16 careers from a fresh save (median)
   first upgrade after run 1
@@ -212,6 +271,19 @@ holder (critic: cursor on the richest group, 0.2 s, ±15), follow, 16 careers fr
   crater    reached  64.2 min   coins/run  306   runs 1.0
   coins/run over the career 198
   all lakes open 64.2 min, all upgrades maxed 61.6 min, runs 56, coins left for trails 672
+
+holder (critic: cursor on the richest group, 0.2 s, ±15), drag, 16 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run  104   runs 2.7
+  mountain  reached   2.6 min   coins/run  129   runs 5.4
+  forest    reached   6.6 min   coins/run  203   runs 3.1
+  fjord     reached   9.8 min   coins/run  248   runs 3.7
+  glacier   reached  14.8 min   coins/run  230   runs 4.1
+  canal     reached  18.2 min   coins/run  267   runs 6.5
+  aurora    reached  27.5 min   coins/run  263   runs 5.6
+  crater    reached  34.0 min   coins/run  352   runs 11.0
+  coins/run over the career 251
+  all lakes open 34.0 min, all upgrades maxed 46.9 min, runs 42, coins left for trails 235
 
 holder (critic: cursor on the richest group, 0.2 s, ±15), two-halves, 16 careers from a fresh save (median)
   first upgrade after run 1
