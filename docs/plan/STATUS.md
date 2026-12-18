@@ -1,5 +1,10 @@
 # Stav – Frostloop v1
 
+## Ovládání v3: směr k prstu (větev `feat/2-5d`, pushnuto, nemergováno)
+- Hotovo: výchozí dotyk „Směr k prstu“ (držíš prst kdekoli a bruslař jede k němu), kamera sleduje bruslaře v obou osách (44 % výšky, 1,3× blíž), tečkovaná šipka na ledu, jednořádková nápověda EN/CS s piktogramem, myš stejně, migrace (`follow` → nové výchozí, stará páčka → `drag`), pět voleb v Nastavení. LOG 56–62.
+- Kontroly: lint, typecheck, 74 unit, build, 19 e2e (E2E_PORT 43731) zelené. Simulace `docs/game/SIM.txt`: časy jezer a prahy hvězd platí beze změny ekonomiky.
+- Čeká na Petra: zahrát na iPhonu (hlavně jestli nevadí, že jezero už není vidět celé na šířku, LOG 57). Snímek `docs/review/ovladani-v3.jpg`.
+
 ## 2.5D (větev `feat/2-5d`, z `feat/follow-steering` de56980, jen lokálně)
 - Hotovo: three.js renderer (skloněná kamera, sledování na dotyku, low-poly bruslař s náklonem a vlající šálou, zářící stopa, výplň smyčky s vlnou, 3D poklady a nebezpečí s animací, 8 světlých jezer s obzorem), světlý HUD, 3D portréty obleků v obchodě, obálky a obě videa z 2.5D hry, CrazyGames buildy. LOG 48–55.
 - Kontroly: lint, typecheck, 71 unit, build, 17 e2e zelené. Vizuální kontrola `docs/review/VISUAL-2-5d.md`, srovnání `docs/review/2d-vs-2-5d.jpg`.

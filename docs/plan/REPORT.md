@@ -1,3 +1,24 @@
+# Předávací zpráva – ovládání v3: směr k prstu (`feat/2-5d`)
+
+Petr na iPhonu: držení prstu bylo nejlepší, jenže přes prst neviděl bruslaře; tažení palcem daleko pod bruslařem nesedělo. Nové výchozí ovládání na dotyku je jako ve slither.io. Drž prst kdekoli a bruslař jede od svého místa na obrazovce k prstu. Kamera ho nese s sebou, takže k prstu nedojede a prst ho nezakryje.
+
+## Výsledek
+- Zatáčení stejné jako dosud (max zatočení, slew 7/s). Puštění i prst přímo na bruslaři (36 px) drží oblouk. Pro palec bez obíhací pomoci (LOG 58), myš ji v prvních jízdách má.
+- Kamera na dotyku: 1,3× blíž, bruslař ve 44 % výšky uprostřed, zastaví se na koncích jezera (blízký břeh ≤ 62 %, vzdálený ≥ 30 %, boky ≤ 22 % břehu).
+- Ukazatel: tečky a šipka na ledu od bruslaře k prstu, max 150 jednotek. Nápověda jeden řádek s piktogramem (EN/CS).
+- Uložené hry: `follow` (staré výchozí tažení) dostane nové výchozí, `drag`, `joystick`, dvě poloviny a jedno tlačítko zůstávají; `joystick` z verze ≤ 3 (páčka) → `drag`.
+- Simulace: na jezerech stejné jako tažení, takže hvězdy, mise a ceny beze změny; slušný hráč 26,9 min ke všem jezerům (dřív 26,9).
+
+## Kontroly
+- lint, typecheck, 74 unit testů, build, 19 e2e (E2E_PORT 43731): zelené.
+- e2e nově: nápověda a piktogram EN/CS, pět voleb, migrace, prst vede bruslaře a zůstává ≥ 120 px od něj, prst na bruslaři nic nepřehodí.
+
+## Co ověřené není
+- Pocit z ovládání na skutečném iPhonu (e2e jen emuluje dotyk) a jestli nevadí užší záběr jezera.
+- Lidé: simulace je bot se zpožděním reakce.
+
+---
+
 # Předávací zpráva – Frostloop 2.5D (`feat/2-5d`)
 
 Stejná hra (pravidla, ekonomika, uložení v4, ovládání, obsah), vykreslená ve 2.5D přes three.js. Logika `src/game/logic` beze změny; nová je projekční vrstva `src/game/view/camera.ts`, renderer `src/game/render3d/` a promítaná 2D vrstva `src/game/render/overlay.ts`. 2D verze zůstává na `feat/follow-steering`.
