@@ -254,8 +254,8 @@ test.describe('desktop, keyboard', () => {
     const errors = watchErrors(page)
     await page.goto('/')
     await page.getByTestId('play').click()
-    // The left opening cluster on a 1366 × 768 screen (lake 960 × 500 at scale 1.376).
-    await page.mouse.click(598, 607)
+    // The left opening cluster on a 1366 × 768 screen: lake 960 × 500 under the tilted camera (src/game/view/camera.ts).
+    await page.mouse.click(600, 540)
     await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: 10_000 })
     expect(errors).toEqual([])
   })

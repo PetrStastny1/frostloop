@@ -1,7 +1,7 @@
 import '../styles/main.css'
 import { Sound } from '../game/feedback/audio.ts'
 import { botInput, botTraceInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
-import { TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, trailById, type LakeId, type OutfitId, type TrailId, type UpgradeId } from '../game/logic/config.ts'
+import { TRAILS, TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, trailById, type LakeId, type OutfitId, type TrailId, type UpgradeId } from '../game/logic/config.ts'
 import { dailyChallenge, dayKey, type DailyChallenge } from '../game/logic/daily.ts'
 import {
   applyRun,
@@ -21,7 +21,9 @@ import {
 import type { Vec } from '../game/logic/geometry.ts'
 import { advance, createRun, rotateWorld, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
 import { Fx } from '../game/render/fx.ts'
-import { Scene, trailColor, type View } from '../game/render/scene.ts'
+import { drawOverlay, enclosedBy, trailColor } from '../game/render/overlay.ts'
+import type { LakeWorld } from '../game/render3d/world.ts'
+import { fitCamera, followTarget, type CameraFit, type Projection } from '../game/view/camera.ts'
 import { loadProgress, saveProgress } from '../game/storage/save.ts'
 import { formatNumber, setLocale, t } from '../i18n/strings.ts'
 import { createPlatform, type AdHooks } from '../platform/index.ts'
@@ -32,12 +34,14 @@ import {
   lakesScreen,
   missionChip,
   missionText,
+  noWebglScreen,
   pauseScreen,
   resultsScreen,
   settingsScreen,
   shopScreen,
   steerHint,
   titleScreen,
+  useOutfitPainter,
   type ShopTab,
 } from '../ui/screens.ts'
 
@@ -63,11 +67,28 @@ const manualClock = capture?.has('manual') ?? false
 const platform = createPlatform()
 const sound = new Sound()
 const fx = new Fx()
-const scene = new Scene(document.querySelector<HTMLElement>('#ice-layer')!)
+const worldCanvas = document.querySelector<HTMLCanvasElement>('#world')!
+/** The three.js lake, loaded as its own chunk while the portal SDK starts. */
+let world: LakeWorld | null = null
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
 /** Canvas pixels per CSS px on the title (the attract run behind the menu), whatever the screen's DPR. */
 const TITLE_RESOLUTION = 0.75
+/** WebGL pixel ratio cap in a run; the 2D overlay of sparks and text stays sharp up to 2. */
+const WORLD_RATIO_CAP = 1.5
+/** Vertical field of view: narrow, so the far side of the lake is not much smaller than the near side. */
+const CAMERA_FOV = 20
+
+interface View {
+  fit: CameraFit
+  /** The camera this frame: the fit's base moved along the lake by the follow. */
+  camera: Projection
+  tz: number
+  /** Overlay canvas pixels per CSS px. */
+  dpr: number
+  /** Treasures and the skater are drawn larger on small screens. */
+  itemScale: number
+}
 /** Render resolution factors, stepped down by adaptResolution(). */
 const RESOLUTION_STEPS = [1, 0.8, 0.65, 0.5]
 let resolutionStep = 0
@@ -139,26 +160,35 @@ function adaptResolution(realDt: number): void {
   }
 }
 
+/** Touch screens get the following camera that keeps the skater above the thumb; mouse screens see the whole lake. */
+function touchLayout(): boolean {
+  const device = platform.device()
+  if (device) return device !== 'desktop'
+  return matchMedia('(pointer: coarse)').matches
+}
+
 function fitView(state: RunState): View {
-  // The title's attract run is a soft backdrop under the menu and a dark gradient: it is drawn at reduced resolution.
-  const dpr = mode === 'title' ? TITLE_RESOLUTION * RESOLUTION_STEPS[resolutionStep] : Math.min(2, devicePixelRatio || 1) * RESOLUTION_STEPS[resolutionStep]
-  const top = mode === 'title' ? 0 : hudTopInset()
-  const availW = mode === 'title' ? innerWidth : innerWidth - 20
-  const availH = mode === 'title' ? innerHeight : innerHeight - top - 10
-  // The title fills the whole screen with ice; a run keeps the whole lake in view.
-  const scale = mode === 'title' ? Math.max(availW / state.setup.width, availH / state.setup.height) : Math.min(availW / state.setup.width, availH / state.setup.height)
+  const step = RESOLUTION_STEPS[resolutionStep]
+  const deviceRatio = Math.min(2, devicePixelRatio || 1)
+  const title = mode === 'title'
+  // The title's attract run is a soft backdrop under the menu: it is drawn at reduced resolution.
+  const dpr = title ? TITLE_RESOLUTION * step : deviceRatio * step
+  const worldRatio = (title ? 1 : Math.min(WORLD_RATIO_CAP, deviceRatio)) * step
+  const screenSize = { width: innerWidth, height: innerHeight }
+  const fit = fitCamera({
+    screen: screenSize,
+    lake: { width: state.setup.width, height: state.setup.height },
+    // The title shows sky and shore round the whole lake; a run frames the lake under the HUD.
+    band: title ? { top: innerHeight * 0.14, bottom: innerHeight * 0.06, side: -10 } : { top: hudTopInset() + 2, bottom: 10, side: 6 },
+    fov: CAMERA_FOV,
+    whole: title || !touchLayout(),
+    align: title ? 'centre' : 'bottom',
+  })
   canvas.width = Math.round(innerWidth * dpr)
   canvas.height = Math.round(innerHeight * dpr)
-  return {
-    scale,
-    dpr,
-    width: innerWidth,
-    height: innerHeight,
-    offsetX: (innerWidth - state.setup.width * scale) / 2,
-    offsetY: top + (availH - state.setup.height * scale) / 2,
-    // On small screens treasures and the skater are drawn larger, so a coin is not a 16 px dot.
-    itemScale: scale < 0.9 ? 1.3 : 1,
-  }
+  world?.setSize(innerWidth, innerHeight, worldRatio)
+  const centre = fit.base.toScreen(state.setup.width / 2, state.setup.height / 2)
+  return { fit, camera: fit.base, tz: fit.base.pose.tz, dpr, itemScale: centre.scale < 0.9 ? 1.3 : 1 }
 }
 
 function createAttractRun(): RunState {
@@ -491,11 +521,10 @@ function updateHud(): void {
   chip.update(missionText(open), `${Math.min(value, open.target)}/${open.target}`, value >= open.target)
 }
 
-function hudCoinWorldPos(): { x: number; y: number } {
+/** Where caught treasure flies to: the coin counter, in CSS px. */
+function hudCoinScreenPos(): { x: number; y: number } {
   const rect = hudCoins?.getBoundingClientRect()
-  const sx = rect ? rect.left + 22 : 30
-  const sy = rect ? rect.top + rect.height / 2 : 30
-  return { x: (sx - view.offsetX) / view.scale, y: (sy - view.offsetY) / view.scale }
+  return { x: rect ? rect.left + 22 : 30, y: rect ? rect.top + rect.height / 2 : 30 }
 }
 
 function vibrate(pattern: number | number[]): void {
@@ -516,13 +545,14 @@ function react(events: RunEvent[]): void {
         fx.burst(e.centre, 14 + e.multiplier * 6, '#fff2c0', 260, 'spark', 2.6)
         fx.addTrauma(0.18 + e.multiplier * 0.09)
         if (big && !fx.reduceMotion) fx.hitStop = 0.06
-        const target = hudCoinWorldPos()
+        const target = hudCoinScreenPos()
         e.items.forEach((item, i) => {
           fx.burst(item, 3, '#ffe9a8', 90, 'spark', 1.6)
-          fx.flyers.push({ kind: item.kind, from: { x: item.x, y: item.y }, to: target, t: 0, delay: 0.08 + i * 0.03, duration: 0.55, arrived: false })
+          const from = view.camera.toScreen(item.x, item.y, 14)
+          fx.flyers.push({ kind: item.kind, from: { x: from.x, y: from.y }, to: target, t: 0, delay: 0.08 + i * 0.03, duration: 0.55, arrived: false })
         })
-        fx.popup({ x: e.centre.x, y: e.centre.y + 8 }, `+${e.gained}`, 26, '#fff6d6', 0.05)
-        if (e.multiplier > 1) fx.popup({ x: e.centre.x, y: e.centre.y - 24 }, `×${e.multiplier}`, 22 + e.multiplier * 6, e.multiplier >= 5 ? '#ffd86b' : e.multiplier >= 3 ? '#ffe9a8' : '#bff3ff', 0, 1.1)
+        fx.popup({ x: e.centre.x, y: e.centre.y + 8 }, `+${e.gained}`, 26, '#ffffff', 0.05)
+        if (e.multiplier > 1) fx.popup({ x: e.centre.x, y: e.centre.y - 24 }, `×${e.multiplier}`, 24 + e.multiplier * 6, e.multiplier >= 5 ? '#ffc93c' : e.multiplier >= 3 ? '#ffd86b' : '#fff4c2', 0, 1.1)
         sound.collect(e.items.length, e.multiplier)
         if (playing) {
           vibrate(big ? [18, 30, 24] : 12)
@@ -614,8 +644,9 @@ const STICK_DEAD_ZONE = 12
 /** Joystick base radius in CSS px; the knob stops at its rim. */
 const STICK_RADIUS = 48
 
+/** The point on the ice under a screen position (the camera never sees the horizon, so there always is one). */
 function toWorld(x: number, y: number): Vec {
-  return { x: (x - view.offsetX) / view.scale, y: (y - view.offsetY) / view.scale }
+  return view.camera.toWorld(x, y) ?? { x: run.skater.x, y: run.skater.y }
 }
 
 /** The finger that steers: the newest one still down, so a second thumb takes over from the first. */
@@ -777,6 +808,8 @@ addEventListener('resize', () => {
 // ---------- Loop ----------
 
 let skatingSprayClock = 0
+let enclosed = new Set<number>()
+let drawnFrames = 0
 
 function frame(now: number): void {
   const realDt = Math.min(0.1, (now - lastFrame) / 1000)
@@ -823,23 +856,40 @@ function frame(now: number): void {
 
   const shake = fx.shake()
   stage.style.transform = shake.x || shake.y ? `translate(${shake.x.toFixed(1)}px, ${shake.y.toFixed(1)}px) rotate(${shake.roll.toFixed(4)}rad)` : ''
-  scene.draw(ctx, run, view, fx, now / 1000, {
-    outfit: outfitById(progress.outfit),
-    trail: mode === 'title' ? undefined : trailById(progress.trail).colors,
+  // The camera eases after the skater on touch screens; with the whole lake in view it holds still.
+  const follow = followTarget(view.fit, view.tz, run.skater)
+  view.tz += (follow - view.tz) * (1 - Math.exp(-realDt * 3.5))
+  view.camera = view.fit.base.withTarget(view.tz)
+  if (drawnFrames++ % 3 === 0) enclosed = enclosedBy(run)
+  const trail = mode === 'title' ? TRAILS[0].colors : trailById(progress.trail).colors
+  world?.render(run, view.camera, fx, now / 1000, { outfit: outfitById(progress.outfit), trail, enclosed, reduceMotion: reducedMotion.matches, itemScale: view.itemScale })
+  drawOverlay(ctx, run, view.camera, fx, now / 1000, view.dpr, {
     guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' ? 'follow' : 'hold',
     target: mode === 'run' && input.target ? input.target : null,
-    reduceMotion: reducedMotion.matches,
+    enclosed,
+    trail,
+    itemScale: view.itemScale,
   })
   if (!manualClock) requestAnimationFrame(frame)
 }
 
 async function boot(): Promise<void> {
-  await platform.init()
+  const [, lake] = await Promise.all([platform.init(), import('../game/render3d/world.ts')])
   setLocale(platform.locale())
+  world = lake.createLakeWorld(worldCanvas)
+  if (!world) {
+    platform.loadingStop()
+    show(noWebglScreen())
+    return
+  }
+  const painter = world
+  useOutfitPainter((outfit, px) => painter.outfitPortrait(outfit, px))
+  view = fitView(run)
   sound.silence('portal', platform.forcedMute())
   platform.onForcedMuteChange((muted) => sound.silence('portal', muted))
   goTitle()
   platform.loadingStop()
+  if (import.meta.env.DEV) Object.assign(window, { frostloop: { world, run: () => run, view: () => view } })
   if (manualClock) Object.assign(window, { captureFrame: frame })
   else requestAnimationFrame(frame)
 }

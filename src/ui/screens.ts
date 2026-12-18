@@ -10,6 +10,7 @@ import {
   missionById,
   type LakeId,
   type MissionConfig,
+  type OutfitConfig,
   type OutfitId,
   type TrailId,
   type UpgradeId,
@@ -30,8 +31,7 @@ import {
   type Settings,
 } from '../game/logic/progress.ts'
 import { RELIC_GLYPHS } from '../game/render/glyphs.ts'
-import { LAKE_LOOKS } from '../game/render/lakes.ts'
-import { drawSkaterFigure } from '../game/render/scene.ts'
+import { LAKE_LOOKS } from '../game/render3d/looks.ts'
 import { formatNumber, t, type StringKey } from '../i18n/strings.ts'
 import { ICONS, type IconName } from './icons.ts'
 
@@ -306,6 +306,17 @@ function relicCard(id: string): HTMLElement {
 
 const UPGRADE_ICON: Record<UpgradeId, IconName> = { blade: 'ruler', speed: 'gauge', stamina: 'hourglass' }
 
+type OutfitPainter = (outfit: OutfitConfig, px: number) => HTMLCanvasElement
+
+let paintOutfit: OutfitPainter | null = null
+const portraits = new Map<OutfitId, HTMLCanvasElement>()
+
+/** The 3D lake renders the skater portraits for the shop once it is up. */
+export function useOutfitPainter(painter: OutfitPainter): void {
+  paintOutfit = painter
+  portraits.clear()
+}
+
 function outfitPreview(id: OutfitId): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   const size = 64
@@ -313,14 +324,14 @@ function outfitPreview(id: OutfitId): HTMLCanvasElement {
   canvas.width = size * dpr
   canvas.height = size * dpr
   canvas.className = 'outfit-preview'
-  const ctx = canvas.getContext('2d')
   const outfit = OUTFITS.find((o) => o.id === id)
-  if (ctx && outfit) {
-    ctx.scale(dpr, dpr)
-    ctx.translate(size / 2, size / 2 - 2)
-    ctx.scale(1.2, 1.2)
-    drawSkaterFigure(ctx, outfit, -Math.PI / 2, 0, 0.4, false)
+  if (!outfit || !paintOutfit) return canvas
+  let portrait = portraits.get(id)
+  if (!portrait) {
+    portrait = paintOutfit(outfit, size * 2)
+    portraits.set(id, portrait)
   }
+  canvas.getContext('2d')?.drawImage(portrait, 0, 0, canvas.width, canvas.height)
   return canvas
 }
 
@@ -412,7 +423,7 @@ export function shopScreen(
 
 function lakeThumb(id: LakeId): HTMLElement {
   const look = LAKE_LOOKS[id]
-  return el('span', { class: 'lake-thumb', style: `--a:${look.top};--b:${look.bottom};--c:${look.accent}`, 'aria-hidden': 'true' })
+  return el('span', { class: 'lake-thumb', style: `--a:${look.iceCentre};--b:${look.iceEdge};--c:${look.accent}`, 'aria-hidden': 'true' })
 }
 
 export function lakesScreen(progress: Progress, pick: (id: LakeId) => void, close: () => void): HTMLElement {
@@ -559,6 +570,11 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
     el('div', { class: 'setting' }, el('span', {}, t('shake')), shake),
     el('div', { class: 'setting' }, el('span', {}, t('reduceFlash')), onOff(settings.reduceFlash, (reduceFlash) => change({ ...settings, reduceFlash }))),
   )
+}
+
+/** Shown instead of the title when WebGL is unavailable. */
+export function noWebglScreen(): HTMLElement {
+  return el('div', { class: 'scrim' }, el('div', { class: 'panel', role: 'alert', 'data-testid': 'no-webgl' }, el('h2', {}, t('title')), el('p', { class: 'muted' }, t('noWebgl'))))
 }
 
 export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
