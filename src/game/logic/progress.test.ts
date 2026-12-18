@@ -212,8 +212,15 @@ test('version 1 saves migrate with coins, levels and renamed missions', () => {
   assert.deepEqual(migrate({ version: 7 }), defaultProgress())
 })
 
-test('steering defaults to following the finger', () => {
+test('steering defaults to heading toward the finger', () => {
   assert.equal(defaultProgress().settings.control, 'follow')
+})
+
+test('a save on the old drag default gets hold-to-steer; drag and the other picks stay', () => {
+  const v4 = (control: string) => migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control, music: false } })
+  assert.equal(v4('follow').settings.control, 'follow')
+  assert.equal(v4('follow').settings.music, false, 'other settings survive')
+  for (const control of ['drag', 'joystick', 'two-halves', 'one-button'] as const) assert.equal(v4(control).settings.control, control)
 })
 
 test('older saves move from the old two-halves default to follow steering, deliberate picks stay', () => {
@@ -223,7 +230,7 @@ test('older saves move from the old two-halves default to follow steering, delib
   assert.equal(v2('one-button').settings.control, 'one-button')
   assert.equal(migrate({ version: 1, settings: {} }).settings.control, 'follow')
   // From version 3 on every stored scheme was picked by the player.
-  for (const control of ['follow', 'joystick', 'two-halves', 'one-button'] as const) {
+  for (const control of ['follow', 'drag', 'joystick', 'two-halves', 'one-button'] as const) {
     assert.equal(migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control } }).settings.control, control)
   }
   assert.equal(migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control: 'tilt' } }).settings.control, 'follow')
@@ -240,7 +247,7 @@ test('version 3 saves keep missions that still exist and start the lake score fr
   assert.deepEqual(v4.trails, ['frost', 'mint'])
   assert.equal(v4.trail, 'mint')
   assert.equal(migrate({ ...defaultProgress(), trail: 'prism' }).trail, 'frost', 'a trail not owned is not worn')
-  // The old floating stick is now the default drag steering; in version 4 'joystick' is the finger option.
-  assert.equal(migrate({ ...defaultProgress(), version: 3, settings: { ...defaultProgress().settings, control: 'joystick' } }).settings.control, 'follow')
+  // Before version 4 'joystick' was the floating stick: a deliberate pick, now called 'drag'; in version 4 'joystick' is the finger option.
+  assert.equal(migrate({ ...defaultProgress(), version: 3, settings: { ...defaultProgress().settings, control: 'joystick' } }).settings.control, 'drag')
   assert.equal(migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control: 'joystick' } }).settings.control, 'joystick')
 })

@@ -26,7 +26,11 @@ import {
 import { dailyReward, previousDay, twistedLake, type DailyChallenge } from './daily.ts'
 import type { RunSetup, RunState } from './run.ts'
 
-export type ControlScheme = 'follow' | 'joystick' | 'two-halves' | 'one-button'
+/**
+ * 'follow' (default): hold anywhere and the skater heads toward the finger or cursor; the camera keeps him ahead
+ * of it. 'drag': the thumb drags a floating stick. 'joystick' ("Finger"): the skater chases the fingertip itself.
+ */
+export type ControlScheme = 'follow' | 'drag' | 'joystick' | 'two-halves' | 'one-button'
 
 export interface Settings {
   control: ControlScheme
@@ -358,7 +362,7 @@ function migrateTopRuns(saved: { topRuns?: Partial<Record<LakeId, unknown>>; bes
   return result
 }
 
-const CONTROL_SCHEMES: readonly ControlScheme[] = ['follow', 'joystick', 'two-halves', 'one-button']
+const CONTROL_SCHEMES: readonly ControlScheme[] = ['follow', 'drag', 'joystick', 'two-halves', 'one-button']
 
 /**
  * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Version 4 opens lakes by
@@ -373,8 +377,11 @@ export function migrate(raw: unknown): Progress {
   if (saved.version !== 1 && saved.version !== 2 && saved.version !== 3 && saved.version !== 4) return base
   const settings = { ...base.settings, ...saved.settings }
   if (!CONTROL_SCHEMES.includes(settings.control) || (saved.version < 3 && settings.control === 'two-halves')) settings.control = 'follow'
-  // Version 4: the floating stick became the default drag steering ('follow' on touch); 'joystick' now means the finger itself.
-  if (saved.version < 4 && settings.control === 'joystick') settings.control = 'follow'
+  // Before version 4 'joystick' was the floating stick, picked on purpose: that is 'drag' now ('joystick' is the finger).
+  if (saved.version < 4 && settings.control === 'joystick') settings.control = 'drag'
+  // Later in version 4 the default 'follow' became hold-to-steer (toward the finger) and drag moved to 'drag'.
+  // A stored 'follow' is the old default (an explicit pick of it cannot be told apart), so it keeps the id and
+  // gets the new default; the other schemes were always explicit picks and stay.
   const levels = { ...base.upgrades, ...saved.upgrades }
   for (const id of ['blade', 'speed', 'stamina'] as const) {
     const max = upgradeById(id).costs.length
