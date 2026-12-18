@@ -387,11 +387,15 @@ function currentHint(keyboard: boolean): HTMLElement {
 
 /** Between runs a midgame ad may play (Full Launch only, CrazyGames caps how often). */
 async function nextRun(challenge: DailyChallenge | null): Promise<void> {
-  if (platform.adsEnabled && progress.runsPlayed >= 3) {
-    show(null)
-    await platform.midgame(adHooks)
+  try {
+    if (platform.adsEnabled && progress.runsPlayed >= 3) {
+      show(null)
+      await platform.midgame(adHooks)
+    }
+  } finally {
+    // The results screen is already gone: whatever the ad did, the next run starts.
+    startRun(challenge)
   }
-  startRun(challenge)
 }
 
 /** Later runs drop the hint shortly after the first input; the first two keep it until a loop closes. */

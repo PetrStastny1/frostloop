@@ -2,6 +2,8 @@ import type { AdHooks, Platform } from './types.ts'
 
 const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js'
 const MIDGAME_GAP_MS = 3 * 60_000
+/** Startup waits this long for the SDK, then goes on without portal features. */
+const INIT_TIMEOUT_MS = 6000
 
 interface AdCallbacks {
   adStarted: () => void
@@ -9,7 +11,7 @@ interface AdCallbacks {
   adError: (error: unknown) => void
 }
 
-interface CrazySdk {
+export interface CrazySdk {
   init(): Promise<void>
   environment: 'uninitialized' | 'local' | 'crazygames' | 'disabled'
   game: {
@@ -31,21 +33,38 @@ declare global {
   }
 }
 
-function loadScript(): Promise<void> {
+function loadSdk(): Promise<CrazySdk | null> {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script')
     script.src = SDK_URL
-    script.onload = () => resolve()
+    script.onload = () => resolve(window.CrazyGames?.SDK ?? null)
     script.onerror = () => reject(new Error('CrazyGames SDK failed to load'))
     document.head.append(script)
   })
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`CrazyGames SDK not ready after ${ms} ms`)), ms)
+  })
+  return Promise.race([work, expired]).finally(() => clearTimeout(timer))
+}
+
+export interface CrazyGamesOptions {
+  /** Loads the SDK; tests pass a fake portal. */
+  loadSdk?: () => Promise<CrazySdk | null>
+  initTimeoutMs?: number
+  now?: () => number
 }
 
 /**
  * CrazyGames SDK v3. Basic Launch has no ads, so `fullLaunch` false keeps the ad calls out entirely.
  * gameplayStart/Stop never repeat the same call twice in a row.
  */
-export function crazyGamesPlatform(fullLaunch: boolean): Platform {
+export function crazyGamesPlatform(fullLaunch: boolean, options: CrazyGamesOptions = {}): Platform {
+  const { initTimeoutMs = INIT_TIMEOUT_MS, now = Date.now } = options
+  const load = options.loadSdk ?? loadSdk
   let sdk: CrazySdk | null = null
   let playing = false
   let lastMidgame = 0
@@ -60,36 +79,49 @@ export function crazyGamesPlatform(fullLaunch: boolean): Platform {
         return
       }
       let begun = false
-      sdk.ad.requestAd(type, {
-        adStarted: () => {
-          begun = true
-          hooks.started()
-        },
-        adFinished: () => {
-          if (begun) hooks.ended()
-          resolve(true)
-        },
-        adError: () => {
-          if (begun) hooks.ended()
-          resolve(false)
-        },
-      })
+      let settled = false
+      // The first terminal callback decides; audio comes back exactly once, and only if the ad muted it.
+      const settle = (watched: boolean) => {
+        if (settled) return
+        settled = true
+        if (begun) hooks.ended()
+        resolve(watched)
+      }
+      try {
+        sdk.ad.requestAd(type, {
+          adStarted: () => {
+            if (settled || begun) return
+            begun = true
+            hooks.started()
+          },
+          adFinished: () => settle(true),
+          adError: () => settle(false),
+        })
+      } catch {
+        // An SDK that throws instead of calling adError: the ad failed, the player goes on without the reward.
+        settle(false)
+      }
     })
 
   return {
     name: 'crazygames',
     adsEnabled: fullLaunch,
     async init() {
+      lastMidgame = now()
       try {
-        lastMidgame = Date.now()
-        await loadScript()
-        sdk = window.CrazyGames?.SDK ?? null
-        await sdk?.init()
-        sdk?.game.addSettingsChangeListener((settings) => {
+        const ready = await withTimeout(
+          load().then(async (found) => {
+            await found?.init()
+            return found
+          }),
+          initTimeoutMs,
+        )
+        ready?.game.addSettingsChangeListener((settings) => {
           for (const listener of muteListeners) listener(settings.muteAudio === true)
         })
+        sdk = ready
       } catch {
-        // Blocked or offline: the game runs exactly like the local build.
+        // Blocked, offline or too slow: the game runs exactly like the local build. A late SDK is never adopted.
         sdk = null
       }
     },
@@ -120,8 +152,8 @@ export function crazyGamesPlatform(fullLaunch: boolean): Platform {
     },
     async midgame(hooks) {
       // CrazyGames caps midgames itself; the gap also keeps the first minutes ad-free.
-      if (!fullLaunch || Date.now() - lastMidgame < MIDGAME_GAP_MS) return
-      lastMidgame = Date.now()
+      if (!fullLaunch || now() - lastMidgame < MIDGAME_GAP_MS) return
+      lastMidgame = now()
       await request('midgame', hooks)
     },
     rewarded: (hooks) => (fullLaunch ? request('rewarded', hooks) : Promise.resolve(false)),

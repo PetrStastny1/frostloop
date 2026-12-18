@@ -250,11 +250,15 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
     const offer = actions.doubleCoins
     const doubleButton: HTMLButtonElement = button('btn btn-offer', [icon('film'), t('doubleCoins')], async () => {
       doubleButton.disabled = true
-      const paid = await offer()
-      if (paid) {
-        counter.textContent = formatNumber(summary.coins * 2)
-        doubleButton.remove()
-      } else doubleButton.disabled = false
+      let paid = false
+      try {
+        paid = await offer()
+      } finally {
+        if (paid) {
+          counter.textContent = formatNumber(summary.coins * 2)
+          doubleButton.remove()
+        } else doubleButton.disabled = false
+      }
     }, { 'data-testid': 'double-coins' })
     rows = [el('div', { class: 'row lead' }, doubleButton, lead), el('div', { class: 'row lead' }, shopButton)]
   }
