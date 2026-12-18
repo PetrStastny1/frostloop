@@ -1,7 +1,7 @@
 {
   "name": "smycka",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,11 @@
     "typecheck": "tsc",
     "lint": "oxlint --deny-warnings src e2e tools",
     "test": "node --test \"src/**/*.test.ts\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:crazygames": "vite build --mode crazygames --outDir submission/build-crazygames --emptyOutDir",
+    "build:crazygames-full": "vite build --mode crazygames-full --outDir submission/build-crazygames-full --emptyOutDir",
+    "sim": "node tools/human-sim.ts",
+    "media": "node tools/capture/media.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

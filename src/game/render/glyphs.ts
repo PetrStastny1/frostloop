@@ -64,3 +64,9 @@ export function relicGlyphImage(id: string): HTMLImageElement | null {
   }
   return image.complete && image.naturalWidth > 0 ? image : null
 }
+
+/** Resolves once the relic glyph can be drawn (used before rendering a still). */
+export async function preloadRelicGlyph(id: string): Promise<void> {
+  relicGlyphImage(id)
+  await images.get(id)?.decode()
+}

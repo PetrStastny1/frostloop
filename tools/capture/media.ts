@@ -1,0 +1,68 @@
+// Store media from the real game on the dev server: three covers and two silent videos that open on the cover.
+// Usage: npm run dev -- --port 5180 (in another shell), then node tools/capture/media.ts http://127.0.0.1:5180 submission
+import { chromium, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
+import { seededProgress } from './seed.ts'
+
+const [base = 'http://127.0.0.1:5180', outDir = 'submission'] = process.argv.slice(2)
+const covers = `${outDir}/covers`
+const videos = `${outDir}/video`
+mkdirSync(covers, { recursive: true })
+mkdirSync(videos, { recursive: true })
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' })
+
+for (const [name, w, h] of [
+  ['cover-1920x1080', 1920, 1080],
+  ['cover-800x1200', 800, 1200],
+  ['cover-800x800', 800, 800],
+  // Larger renders used as the first video frames.
+  ['frame-1080x1620', 1080, 1620],
+] as const) {
+  const page = await browser.newPage({ viewport: { width: w, height: h } })
+  await page.goto(`${base}/tools/capture/cover.html?w=${w}&h=${h}`)
+  await page.waitForSelector('body[data-ready]')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${covers}/${name}.png` })
+  if (!name.startsWith('frame')) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${covers}/${name}.png`, '-q:v', '2', `${covers}/${name}.jpg`])
+  await page.close()
+}
+
+async function record(page: Page, frames: string, seconds: number): Promise<void> {
+  rmSync(frames, { recursive: true, force: true })
+  mkdirSync(frames, { recursive: true })
+  await page.addInitScript((save) => localStorage.setItem('smycka.progress.v1', save), seededProgress(process.env.LAKE ?? 'fjord', { upgrades: { blade: 5, speed: 3, stamina: 8 } }))
+  await page.goto(`${base}/?autoplay&manual`)
+  await page.waitForFunction(() => 'captureFrame' in window)
+  const t0 = await page.evaluate(() => performance.now())
+  const step = (t: number) => page.evaluate((now) => (window as unknown as { captureFrame: (n: number) => void }).captureFrame(now), t)
+  await step(t0)
+  await page.getByTestId('play').click()
+  for (let i = 1; i <= seconds * 30; i++) {
+    await step(t0 + (i * 1000) / 30)
+    await page.screenshot({ path: `${frames}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 })
+  }
+}
+
+for (const [name, viewport, dpr, cover] of [
+  ['frostloop-landscape-1920x1080', { width: 1280, height: 720 }, 1.5, `${covers}/cover-1920x1080.png`],
+  ['frostloop-portrait-1080x1620', { width: 720, height: 1080 }, 1.5, `${covers}/frame-1080x1620.png`],
+] as const) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor: dpr })
+  const frames = `/tmp/frostloop-frames-${name}`
+  await record(page, frames, 15.5)
+  await page.close()
+  const w = viewport.width * dpr
+  const h = viewport.height * dpr
+  // 1.5 s of the static cover, then gameplay; H.264, no audio track, 30 fps.
+  execFileSync('ffmpeg', [
+    '-y', '-loglevel', 'error',
+    '-loop', '1', '-t', '1.5', '-framerate', '30', '-i', cover,
+    '-framerate', '30', '-i', `${frames}/%04d.jpg`,
+    '-filter_complex', `[0:v]scale=${w}:${h},setsar=1,format=yuv420p[a];[1:v]scale=${w}:${h},setsar=1,format=yuv420p[b];[a][b]concat=n=2:v=1:a=0[v]`,
+    '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-movflags', '+faststart',
+    `${videos}/${name}.mp4`,
+  ])
+}
+rmSync(`${covers}/frame-1080x1620.png`, { force: true })
+await browser.close()

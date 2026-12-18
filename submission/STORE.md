@@ -1,0 +1,36 @@
+# Frostloop – texty pro CrazyGames (připraveno, NEODESLÁNO)
+
+## Název
+Frostloop
+
+## Kategorie / tagy (návrh)
+Casual · Arcade · Skill · Relaxing · 1 player · Mobile friendly
+
+## Krátký popis (EN)
+Skate glowing loops around frozen treasure on night-time ice. Close the loop, keep everything inside.
+
+## Popis (EN)
+Frostloop is a one-touch skating arcade game. Your skater glides on their own; you steer, and the blade leaves a glowing trail. Cross your own trail to close a loop, and every coin, crystal and frozen relic inside flies into your pocket. Bigger loops pay bigger multipliers, but the trail only stretches so far, snowballs can snap it, and thin ice gives way if you circle a crack.
+
+- Eight frozen lakes, each with its own twist: thin ice, snowdrifts, golden fish under the ice, wind gusts, fishing holes and hockey pucks, drifting aurora orbs.
+- Three missions per lake, upgrades for your blade, skates and stamina, and eight skater outfits.
+- A collection album of 24 frozen relics to find.
+- A new Daily Lake every day with its own twist and a streak to keep.
+- Plays in portrait and landscape, on phone and desktop. Progress is saved in your browser.
+
+## Ovládání (EN)
+Phone and tablet: hold the left or right half of the screen to turn that way.
+Desktop: ← / → or A / D to turn. Esc or P pauses.
+Option in Settings: one-button steering (hold anywhere to turn left).
+
+## Popis (CS, pro případnou lokalizaci)
+Frostloop je arkáda o bruslení jedním dotykem. Bruslař jede sám, ty zatáčíš a čepel za sebou nechává zářící stopu. Když stopu protneš, uzavřeš smyčku a všechno uvnitř je tvoje. Větší smyčka znamená větší násobič, jenže stopa má omezenou délku, sněhové koule ji přetrhnou a tenký led se pod smyčkou kolem praskliny propadne. Osm zamrzlých jezer, mise, vylepšení, obleky, album 24 relikvií a každý den nové denní jezero.
+
+## Technické údaje
+- Engine: vlastní TypeScript + Canvas 2D (Vite), bez externích knihoven za běhu.
+- Velikost buildu: ~150 kB (gzip ~40 kB), 3 soubory, relativní cesty.
+- Orientace: obě (hra se přizpůsobí, nezamyká se).
+- Jazyky: angličtina (výchozí), čeština (podle locale SDK nebo prohlížeče).
+- SDK: CrazyGames HTML5 SDK v3 (gameplayStart/Stop, happytime, loadingStop, muteAudio, locale, device). Basic Launch build bez reklam.
+- Ukládání: localStorage (try/catch; v anonymním režimu hra jede a upozorní, že neukládá).
+- AI: kód a obrázky jsou kreslené kódem (Canvas), žádné generované bitmapy; ikony Lucide (ISC).

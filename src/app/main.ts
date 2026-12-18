@@ -46,6 +46,14 @@ const hud = document.querySelector<HTMLElement>('#hud')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const screen = document.querySelector<HTMLElement>('#screen')!
 
+/**
+ * Dev server only (stripped from production builds): `?autoplay` lets the autopilot skate real runs and
+ * `?manual` hands the frame clock to the capture tool, so store videos are rendered frame by frame.
+ */
+const capture = import.meta.env.DEV ? new URLSearchParams(location.search) : null
+const autoplay = capture?.has('autoplay') ?? false
+const manualClock = capture?.has('manual') ?? false
+
 const platform = createPlatform()
 const sound = new Sound()
 const fx = new Fx()
@@ -282,6 +290,7 @@ function startRun(challenge: DailyChallenge | null): void {
   const { width, height } = worldSize()
   mode = 'run'
   run = createRun(runSetupFor(progress, width, height, Math.floor(Math.random() * 2 ** 31), challenge))
+  if (autoplay) botMemory = createBotMemory()
   view = fitView(run)
   fx.flyers = []
   fx.particles = []
@@ -662,11 +671,11 @@ let skatingSprayClock = 0
 function frame(now: number): void {
   const realDt = Math.min(0.1, (now - lastFrame) / 1000)
   lastFrame = now
-  if (mode === 'run' || mode === 'title') adaptResolution(realDt)
+  if ((mode === 'run' || mode === 'title') && !manualClock) adaptResolution(realDt)
 
   if (mode === 'run' || mode === 'title') {
     if (fx.hitStop <= 0) {
-      const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : () => input
+      const steer = mode === 'title' || autoplay ? () => botInput(run, botMemory, 'two-halves') : () => input
       react(advance(run, realDt, steer))
     }
     if (mode === 'run' && run.started && !wasStarted) {
@@ -709,7 +718,7 @@ function frame(now: number): void {
     guide: mode !== 'title' && progress.runsPlayed === 0 && !daily,
     reduceMotion: reducedMotion.matches,
   })
-  requestAnimationFrame(frame)
+  if (!manualClock) requestAnimationFrame(frame)
 }
 
 async function boot(): Promise<void> {
@@ -719,7 +728,8 @@ async function boot(): Promise<void> {
   platform.onForcedMuteChange((muted) => sound.silence('portal', muted))
   goTitle()
   platform.loadingStop()
-  requestAnimationFrame(frame)
+  if (manualClock) Object.assign(window, { captureFrame: frame })
+  else requestAnimationFrame(frame)
 }
 
 void boot()
