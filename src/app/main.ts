@@ -1,6 +1,6 @@
 import '../styles/main.css'
 import { Sound } from '../game/feedback/audio.ts'
-import { botInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
+import { botFollowInput, botInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
 import { TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, type LakeId, type OutfitId, type UpgradeId } from '../game/logic/config.ts'
 import { dailyChallenge, dayKey, type DailyChallenge } from '../game/logic/daily.ts'
 import {
@@ -16,6 +16,7 @@ import {
   type Progress,
   type Settings,
 } from '../game/logic/progress.ts'
+import type { Vec } from '../game/logic/geometry.ts'
 import { advance, createRun, rotateWorld, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
 import { Fx } from '../game/render/fx.ts'
 import { Scene, trailColor, type View } from '../game/render/scene.ts'
@@ -45,6 +46,8 @@ const stage = document.querySelector<HTMLElement>('#stage')!
 const hud = document.querySelector<HTMLElement>('#hud')!
 const hint = document.querySelector<HTMLElement>('#hint')!
 const screen = document.querySelector<HTMLElement>('#screen')!
+const stick = document.querySelector<HTMLElement>('#stick')!
+const stickKnob = stick.querySelector<HTMLElement>('span')!
 
 /**
  * Dev server only (stripped from production builds): `?autoplay` lets the autopilot skate real runs and
@@ -80,8 +83,19 @@ let keepHintUntilLoop = false
 let wasStarted = false
 let usedKeyboard = false
 let lastFrame = performance.now()
-const input: SteerInput = { left: false, right: false }
-const pointers = new Map<number, 'left' | 'right'>()
+interface SteerPointer {
+  x: number
+  y: number
+  startX: number
+  startY: number
+  downAt: number
+}
+
+let input: SteerInput = { left: false, right: false }
+const pointers = new Map<number, SteerPointer>()
+/** Desktop follow steering: the cursor over the lake, and whether a click in this run handed it the steering. */
+let mouse: { x: number; y: number } | null = null
+let mouseSteers = false
 const keys = new Set<string>()
 
 applySettings(progress.settings)
@@ -302,6 +316,8 @@ function startRun(challenge: DailyChallenge | null): void {
   // The skater waits for the first input, so the hint shows at every start.
   hint.hidden = false
   hint.replaceChildren(steerHint(progress.settings.control, usesKeyboard()))
+  mouseSteers = false
+  releaseAll()
 }
 
 /** Between runs a midgame ad may play (Full Launch only, CrazyGames caps how often). */
@@ -567,22 +583,60 @@ function react(events: RunEvent[]): void {
 
 // ---------- Input ----------
 
+/** Joystick thumb travel (CSS px) below which the stick counts as centred. */
+const STICK_DEAD_ZONE = 12
+/** Joystick base radius in CSS px; the knob stops at its rim. */
+const STICK_RADIUS = 48
+
+function toWorld(x: number, y: number): Vec {
+  return { x: (x - view.offsetX) / view.scale, y: (y - view.offsetY) / view.scale }
+}
+
+/** The finger that steers: the newest one still down, so a second thumb takes over from the first. */
+function steeringPointer(): SteerPointer | null {
+  let newest: SteerPointer | null = null
+  for (const p of pointers.values()) if (!newest || p.downAt > newest.downAt) newest = p
+  return newest
+}
+
 function setSteer(): void {
   const scheme = progress.settings.control
-  let left = false
-  let right = false
-  for (const side of pointers.values()) {
-    if (scheme === 'one-button' || side === 'left') left = true
-    else right = true
-  }
+  let left = keys.has('ArrowLeft') || keys.has('KeyA')
+  let right = keys.has('ArrowRight') || keys.has('KeyD')
   if (scheme === 'one-button') {
-    if (keys.size > 0) left = true
-  } else {
-    if (keys.has('ArrowLeft') || keys.has('KeyA')) left = true
-    if (keys.has('ArrowRight') || keys.has('KeyD')) right = true
+    left = keys.size > 0 || pointers.size > 0
+    right = false
+  } else if (scheme === 'two-halves') {
+    for (const p of pointers.values()) {
+      if (p.startX < innerWidth / 2) left = true
+      else right = true
+    }
   }
-  input.left = left
-  input.right = right
+  const next: SteerInput = { left, right }
+  const finger = steeringPointer()
+  if (scheme === 'follow') {
+    next.coast = true
+    if (finger) next.target = toWorld(finger.x, finger.y)
+    else if (mouse && mouseSteers) next.target = toWorld(mouse.x, mouse.y)
+  } else if (scheme === 'joystick') {
+    next.coast = true
+    if (finger && Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >= STICK_DEAD_ZONE) {
+      next.aim = Math.atan2(finger.y - finger.startY, finger.x - finger.startX)
+    }
+  }
+  input = next
+  drawStick(scheme === 'joystick' ? finger : null)
+}
+
+/** Floating joystick: the base appears where the thumb landed, the knob follows the thumb up to the rim. */
+function drawStick(finger: SteerPointer | null): void {
+  stick.hidden = !finger
+  if (!finger) return
+  const dx = finger.x - finger.startX
+  const dy = finger.y - finger.startY
+  const k = Math.min(1, STICK_RADIUS / Math.max(1, Math.hypot(dx, dy)))
+  stick.style.transform = `translate(${finger.startX}px, ${finger.startY}px)`
+  stickKnob.style.transform = `translate(${dx * k}px, ${dy * k}px)`
 }
 
 function releaseAll(): void {
@@ -594,13 +648,35 @@ function releaseAll(): void {
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'run') return
   e.preventDefault()
+  if (e.pointerType === 'mouse' && progress.settings.control === 'follow') {
+    // A click hands steering to the cursor, which then steers without holding the button (as in Paper.io).
+    mouse = { x: e.clientX, y: e.clientY }
+    mouseSteers = true
+    setSteer()
+    return
+  }
   canvas.setPointerCapture(e.pointerId)
-  pointers.set(e.pointerId, e.clientX < innerWidth / 2 ? 'left' : 'right')
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, downAt: performance.now() })
+  setSteer()
+})
+canvas.addEventListener('pointermove', (e) => {
+  const finger = pointers.get(e.pointerId)
+  if (finger) {
+    finger.x = e.clientX
+    finger.y = e.clientY
+  } else if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }
+  else return
+  setSteer()
+})
+// The cursor left the lake: the skater keeps carving the curve it is on.
+canvas.addEventListener('pointerleave', (e) => {
+  if (e.pointerType !== 'mouse') return
+  mouse = null
   setSteer()
 })
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
   canvas.addEventListener(type, (e) => {
-    pointers.delete(e.pointerId)
+    if (!pointers.delete(e.pointerId)) return
     setSteer()
   })
 }
@@ -627,6 +703,8 @@ addEventListener('keydown', (e) => {
     if (!run.started && !platform.device()) hint.replaceChildren(steerHint(progress.settings.control, true))
   }
   keys.add(e.code)
+  // The arrows take the steering back from a resting cursor until the mouse is clicked again.
+  mouseSteers = false
   setSteer()
 })
 addEventListener('keyup', (e) => {
@@ -675,7 +753,7 @@ function frame(now: number): void {
 
   if (mode === 'run' || mode === 'title') {
     if (fx.hitStop <= 0) {
-      const steer = mode === 'title' || autoplay ? () => botInput(run, botMemory, 'two-halves') : () => input
+      const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : autoplay ? () => botFollowInput(run, botMemory) : () => input
       react(advance(run, realDt, steer))
     }
     if (mode === 'run' && run.started && !wasStarted) {
@@ -692,11 +770,11 @@ function frame(now: number): void {
   // Snow spray while carving.
   const s = run.skater
   skatingSprayClock += realDt
-  if (s.turning !== 0 && run.time >= s.fallenUntil && skatingSprayClock > 0.03 && (mode === 'run' || mode === 'title')) {
+  if (Math.abs(s.turning) > 0.2 && run.time >= s.fallenUntil && skatingSprayClock > 0.03 && (mode === 'run' || mode === 'title')) {
     skatingSprayClock = 0
-    fx.spray(s, s.heading, -s.turning)
+    fx.spray(s, s.heading, -Math.sign(s.turning))
   }
-  sound.skate(mode === 'run', s.turning !== 0)
+  sound.skate(mode === 'run', Math.abs(s.turning) > 0.2)
 
   fx.update(realDt)
   const arrivals = fx.collectArrivals().length
@@ -715,7 +793,8 @@ function frame(now: number): void {
   stage.style.transform = shake.x || shake.y ? `translate(${shake.x.toFixed(1)}px, ${shake.y.toFixed(1)}px) rotate(${shake.roll.toFixed(4)}rad)` : ''
   scene.draw(ctx, run, view, fx, now / 1000, {
     outfit: outfitById(progress.outfit),
-    guide: mode !== 'title' && progress.runsPlayed === 0 && !daily,
+    guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' ? 'follow' : 'hold',
+    target: mode === 'run' && input.target ? input.target : null,
     reduceMotion: reducedMotion.matches,
   })
   if (!manualClock) requestAnimationFrame(frame)

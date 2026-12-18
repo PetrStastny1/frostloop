@@ -489,12 +489,20 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
       'div',
       { class: 'setting' },
       el('span', {}, t('control')),
-      segmented(settings.control, [
-        ['two-halves', t('controlHalves')],
-        ['one-button', t('controlOne')],
-      ], (control) => change({ ...settings, control })),
     ),
-    el('p', { class: 'muted small' }, t('controlHelp')),
+    el(
+      'div',
+      { class: 'segmented controls' },
+      ...(
+        [
+          ['follow', t('controlFollow')],
+          ['joystick', t('controlStick')],
+          ['two-halves', t('controlHalves')],
+          ['one-button', t('controlOne')],
+        ] as const
+      ).map(([v, label]) => button('', [label], () => change({ ...settings, control: v }), { 'aria-pressed': String(v === settings.control), 'data-testid': `opt-${v}` })),
+    ),
+    el('p', { class: 'muted small' }, t(`controlHelp.${settings.control}`)),
     el('div', { class: 'setting' }, el('span', {}, t('music')), onOff(settings.music, (music) => change({ ...settings, music }))),
     el('div', { class: 'setting' }, el('span', {}, t('sound')), onOff(settings.sound, (sound) => change({ ...settings, sound }))),
     el('div', { class: 'setting' }, el('span', {}, t('shake')), shake),
@@ -511,9 +519,15 @@ export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
   )
 }
 
-/** Start-of-run hint: two glowing screen halves on touch, the keys on a keyboard. */
+/** Start-of-run hint for the chosen steering, on touch or with a mouse and keyboard. */
 export function steerHint(scheme: Settings['control'], keyboard: boolean): HTMLElement {
-  if (keyboard) return el('div', { class: 'key-hint' }, scheme === 'two-halves' ? t('keysHint') : t('hold'))
+  if (scheme === 'follow') {
+    return keyboard
+      ? el('div', { class: 'hold-hint stacked' }, icon('mousePointer'), el('span', {}, el('b', {}, t('mouseHint')), el('small', {}, t('mouseSub'))))
+      : el('div', { class: 'hold-hint stacked' }, icon('hand'), el('span', {}, el('b', {}, t('followHint')), el('small', {}, t('followSub'))))
+  }
+  if (keyboard) return el('div', { class: 'key-hint' }, scheme === 'one-button' ? t('hold') : t('keysHint'))
+  if (scheme === 'joystick') return el('div', { class: 'hold-hint' }, icon('joystick'), t('stickHint'))
   if (scheme === 'two-halves') {
     return el('div', { class: 'halves' }, el('div', {}, el('span', {}, '←'), t('holdLeft')), el('div', {}, t('holdRight'), el('span', {}, '→')))
   }

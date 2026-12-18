@@ -17,7 +17,7 @@ import {
 const none: Record<ItemKind, number> = { coin: 0, gem: 0, amber: 0, orb: 0, fish: 0, relic: 0 }
 const summary: RunSummary = {
   lake: 'pond',
-  coins: 75,
+  coins: 90,
   loops: 6,
   breaks: 1,
   collapses: 0,
@@ -37,12 +37,12 @@ test('first run is short, later runs use stamina', () => {
 
 test('two missions on a lake unlock the next one, which becomes the destination', () => {
   const outcome = applyRun(defaultProgress(), summary)
-  assert.deepEqual(outcome.completed, ['pond-bestLoop6', 'pond-runCoins70', 'pond-streak3'])
+  assert.deepEqual(outcome.completed, ['pond-bestLoop6', 'pond-runCoins85', 'pond-streak3'])
   assert.deepEqual(outcome.unlocked, ['mountain'])
   assert.equal(outcome.progress.lake, 'mountain')
   const rewards = lakeMissions('pond').reduce((s, m) => s + m.reward, 0)
   assert.equal(outcome.bonus, rewards)
-  assert.equal(outcome.progress.coins, 75 + rewards)
+  assert.equal(outcome.progress.coins, 90 + rewards)
   assert.equal(isLakeUnlocked(outcome.progress, 'forest'), false)
 })
 
@@ -110,7 +110,7 @@ test('relics go into the album once', () => {
 
 test('rewarded double coins adds the run coins once more', () => {
   const after = applyRun(defaultProgress(), summary).progress
-  assert.equal(doubleRunCoins(after, summary).coins, after.coins + 75)
+  assert.equal(doubleRunCoins(after, summary).coins, after.coins + 90)
 })
 
 test('a personal best is reported only when beaten', () => {
@@ -123,7 +123,7 @@ test('a personal best is reported only when beaten', () => {
 test('version 1 saves migrate with coins, levels and renamed missions', () => {
   const v1 = { version: 1, coins: 140, upgrades: { blade: 3, speed: 9, stamina: -2 }, missions: ['pond-loop5', 'pond-earn40', 'gone'], lake: 'fjord', runsPlayed: 12, bestRun: 90, settings: { control: 'one-button' } }
   const progress = migrate(v1)
-  assert.equal(progress.version, 2)
+  assert.equal(progress.version, 3)
   assert.equal(progress.coins, 140)
   assert.deepEqual(progress.upgrades, { blade: 3, speed: UPGRADES[1].costs.length, stamina: 0 })
   assert.deepEqual(progress.missions, ['pond-bestLoop5', 'pond-runCoins40'].filter((id) => MISSIONS.some((m) => m.id === id)))
@@ -134,6 +134,25 @@ test('version 1 saves migrate with coins, levels and renamed missions', () => {
   assert.deepEqual(migrate({ version: 7 }), defaultProgress())
 })
 
-test('steering defaults to two screen halves, one button stays available', () => {
-  assert.equal(defaultProgress().settings.control, 'two-halves')
+test('steering defaults to following the finger', () => {
+  assert.equal(defaultProgress().settings.control, 'follow')
+})
+
+test('older saves move from the old two-halves default to follow steering, deliberate picks stay', () => {
+  const v2 = (control: string) => migrate({ ...defaultProgress(), version: 2, settings: { ...defaultProgress().settings, control, sound: false } })
+  assert.equal(v2('two-halves').settings.control, 'follow')
+  assert.equal(v2('two-halves').settings.sound, false, 'other settings survive')
+  assert.equal(v2('one-button').settings.control, 'one-button')
+  assert.equal(migrate({ version: 1, settings: {} }).settings.control, 'follow')
+  // From version 3 on every stored scheme was picked by the player.
+  for (const control of ['follow', 'joystick', 'two-halves', 'one-button'] as const) {
+    assert.equal(migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control } }).settings.control, control)
+  }
+  assert.equal(migrate({ ...defaultProgress(), settings: { ...defaultProgress().settings, control: 'tilt' } }).settings.control, 'follow')
+})
+
+test('missions done under the old coin targets stay done', () => {
+  const v2 = migrate({ ...defaultProgress(), version: 2, missions: ['pond-bestLoop6', 'pond-runCoins70', 'mountain-runCoins130'] })
+  assert.deepEqual(v2.missions, ['pond-bestLoop6', 'pond-runCoins85', 'mountain-runCoins160'])
+  assert.equal(isLakeUnlocked(v2, 'mountain'), true)
 })

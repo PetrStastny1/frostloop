@@ -44,11 +44,12 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
   }
 }
 
-for (const [name, viewport, dpr, cover] of [
-  ['frostloop-landscape-1920x1080', { width: 1280, height: 720 }, 1.5, `${covers}/cover-1920x1080.png`],
-  ['frostloop-portrait-1080x1620', { width: 720, height: 1080 }, 1.5, `${covers}/frame-1080x1620.png`],
+// Landscape shows the desktop (mouse) steering hint, portrait the phone (finger) one.
+for (const [name, viewport, dpr, cover, touch] of [
+  ['frostloop-landscape-1920x1080', { width: 1280, height: 720 }, 1.5, `${covers}/cover-1920x1080.png`, false],
+  ['frostloop-portrait-1080x1620', { width: 720, height: 1080 }, 1.5, `${covers}/frame-1080x1620.png`, true],
 ] as const) {
-  const page = await browser.newPage({ viewport, deviceScaleFactor: dpr })
+  const page = await browser.newPage({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
   const frames = `/tmp/frostloop-frames-${name}`
   await record(page, frames, 15.5)
   await page.close()

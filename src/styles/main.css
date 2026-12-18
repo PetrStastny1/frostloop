@@ -284,6 +284,57 @@ input:focus-visible {
   height: 24px;
 }
 
+.hold-hint {
+  /* Mid-lake, clear of the opening coins the player is asked to reach. */
+  align-self: center;
+  margin: 0 16px;
+}
+
+.hold-hint.stacked {
+  border-radius: 22px;
+  text-align: left;
+}
+
+.hold-hint.stacked span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hold-hint.stacked small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* Floating joystick: placed at the thumb by a transform from main.ts. */
+#stick {
+  position: absolute;
+  left: -48px;
+  top: -48px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: rgba(190, 225, 255, 0.08);
+  border: 2px solid rgba(190, 225, 255, 0.3);
+}
+
+#stick[hidden] {
+  display: none;
+}
+
+#stick span {
+  position: absolute;
+  left: 26px;
+  top: 26px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(126, 232, 255, 0.35);
+  border: 2px solid rgba(220, 246, 255, 0.7);
+}
+
 @keyframes breathe {
   50% {
     transform: scale(1.05);
@@ -997,6 +1048,12 @@ input:focus-visible {
   font-weight: 700;
   font-size: 14px;
   color: var(--ink-2);
+}
+
+.segmented.controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
 }
 
 .segmented button[aria-pressed='true'] {

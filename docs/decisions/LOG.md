@@ -45,3 +45,10 @@ Formát: datum · otázka · rozhodnutí · důvod · stav.
 33. **Výkon:** led je samostatný canvas pozicovaný CSS (škrábance se kreslí přímo do něj), otřes obrazovky je CSS transformace, poklady a zóny jsou předkreslené sprity, HUD zapisuje do DOM jen při změně, rozlišení se samo sníží (1 → 0,8 → 0,65 → 0,5 násobek DPR), když průměr snímků klesne pod 55 fps. Měření `tools/capture/perf.ts` (Chrome headless, kráter, telefon 390×844 DPR 2): bez zpomalení 60 fps, při 4× zpomalení CPU 58 fps ustáleně. · platí
 34. **CrazyGames SDK se načítá dynamicky jen v buildu `VITE_PLATFORM=crazygames`**; lokální/preview build nedělá žádný externí požadavek. Basic Launch build je bez reklam (`VITE_CG_LAUNCH` nenastaveno), Full přidá odměnu „dvojnásobek mincí“ a midgame. · platí
 35. **HUD pilulky během jízdy bez živého rozmazání** (backdrop-filter se nad měnícím se ledem počítá každý snímek); na úvodu a v panelech rozmazání zůstává podle bible. · platí
+
+## 2026-12-18 – řízení za prstem (`feat/follow-steering`)
+
+36. **Výchozí řízení za prstem** (hráč nesnášel „drž polovinu obrazovky“). Bruslař míří na tečnu kružnice o poloměru 58 kolem prstu, takže prst podržený na shluku ho objede; dotah 0,45 rad do plného zatočení, změna zatočení max 7/s, mrtvá zóna 34 jednotek, po zvednutí prstu drží oblouk. Myš řídí po prvním kliknutí v jízdě, šipky ji přeberou do dalšího kliknutí. Volby: páčka, dvě poloviny, jedno tlačítko. · platí
+37. **Migrace uložených her (verze 3):** „dvě poloviny“ ze staré verze se nedají odlišit od výchozího nastavení, proto se mění na řízení za prstem; „jedno tlačítko“ zůstává. Od verze 3 se ukládá jen skutečná volba. · platí
+38. **Ekonomika po změně řízení:** simulace ukazuje s řízením za prstem 1,3–2,2× víc mincí za jízdu a konec jezer za 13 min místo 23. Zvedl jsem jen cíle misí „mince za jízdu“ (dvě poloviny a páčka zůstávají dohratelné: 26–42 min). Zvednutí misí na smyčky a úlovky by dvě poloviny zablokovalo, a délku kariéry za prstem téměř nezměnilo. Autopilot za prstem je horní hranice (zná nejlepší shluk), skutečné hraní bude delší. · k doladění daty z portálu
+

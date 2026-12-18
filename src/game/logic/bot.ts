@@ -47,6 +47,51 @@ function pickTarget(state: RunState): Vec | null {
   return best
 }
 
+/**
+ * Follow steering, the way a player uses it: the finger rests on the richest group and the skater
+ * settles into the tightest circle around it. An open hole ahead moves the finger off to the side.
+ */
+export function botFollowInput(state: RunState, memory: BotMemory): SteerInput {
+  const s = state.skater
+  // A player whose skater is already rounding a group keeps the finger there until the loop closes.
+  const rounding = memory.target !== null && state.trail.length > 2 && Math.hypot(memory.target.x - s.x, memory.target.y - s.y) < (TURN_RADIUS + 6) * 1.6
+  if (!rounding && (state.time >= memory.retargetAt || !memory.target)) {
+    memory.target = pickTarget(state)
+    memory.retargetAt = state.time + 0.6
+  }
+  for (const z of state.zones) {
+    if (z.kind !== 'hole') continue
+    const hx = z.x - s.x
+    const hy = z.y - s.y
+    const along = hx * Math.cos(s.heading) + hy * Math.sin(s.heading)
+    const side = hx * Math.sin(s.heading) - hy * Math.cos(s.heading)
+    if (along > 0 && along < 120 && Math.abs(side) < z.radius + 14) {
+      // Positive side = hole on the skater's left: point ahead and to the right.
+      const away = s.heading + (side > 0 ? 1 : -1) * 1.1
+      return { left: false, right: false, target: { x: s.x + Math.cos(away) * 90, y: s.y + Math.sin(away) * 90 }, coast: true }
+    }
+  }
+  if (!memory.target) return { left: false, right: false, coast: true }
+  return { left: false, right: false, target: memory.target, coast: true }
+}
+
+/**
+ * Joystick steering as a player uses it: the thumb points where the skater should go. Far from the
+ * chosen group it points at it; close by it points along the circle around it until the loop closes.
+ */
+export function botStickInput(state: RunState, memory: BotMemory): SteerInput {
+  const follow = botFollowInput(state, memory)
+  if (!follow.target) return follow
+  const s = state.skater
+  const dx = follow.target.x - s.x
+  const dy = follow.target.y - s.y
+  const distance = Math.hypot(dx, dy)
+  const bearing = Math.atan2(dy, dx)
+  // Keep the group on the left: a thumb swung round as the skater passes it. A swerve points straight away.
+  const offset = follow.target === memory.target ? Math.asin(Math.min(1, (TURN_RADIUS + 6) / Math.max(distance, 1))) : 0
+  return { left: false, right: false, aim: bearing + offset, coast: true }
+}
+
 export function botInput(state: RunState, memory: BotMemory, scheme: 'one-button' | 'two-halves'): SteerInput {
   if (!state.started) return { left: true, right: false }
   const s = state.skater

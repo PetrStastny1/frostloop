@@ -1,4 +1,5 @@
 import { ITEM_RADIUS, TURN_RADIUS, type OutfitConfig } from '../logic/config.ts'
+import { FOLLOW_ORBIT } from '../logic/steer.ts'
 import type { Vec } from '../logic/geometry.ts'
 import type { Crack, Hazard, Item, RunState, Zone } from '../logic/run.ts'
 import { easeOutBack, type Fx } from './fx.ts'
@@ -42,8 +43,10 @@ const ENCLOSING = Math.PI * 1.55
 
 export interface SceneOptions {
   outfit: OutfitConfig
-  /** First run only: dashed rings around the opening clusters. */
-  guide: boolean
+  /** First run: show where the first loop goes, drawn for how the player steers. */
+  guide: 'none' | 'hold' | 'follow'
+  /** Follow steering: the point the finger or cursor holds, in world units. */
+  target: Vec | null
   reduceMotion: boolean
 }
 
@@ -118,7 +121,9 @@ export class Scene {
       stampCached(ctx, `crack${crack.id}:${enclosed}`, crack.x, crack.y, 40, px, (c) => drawCrack(c, { ...crack, x: 0, y: 0 }, enclosed), grow)
     }
     drawTwins(ctx, run, now)
-    if (options.guide && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, centre, now)
+    if (options.guide === 'hold' && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, centre, TURN_RADIUS + 4, now)
+    if (options.guide === 'follow' && run.loops === 0) for (const centre of openingClusters(run)) drawFollowGuide(ctx, centre, now)
+    if (options.target && !run.ended) drawFollowTarget(ctx, options.target, now)
     for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now, size)
     drawTrail(ctx, run, now)
     fx.drawWorld(ctx)
@@ -201,14 +206,52 @@ export class Scene {
 
 }
 
-function drawGuide(ctx: CanvasRenderingContext2D, centre: Vec, now: number): void {
+function drawGuide(ctx: CanvasRenderingContext2D, centre: Vec, radius: number, now: number): void {
   ctx.save()
   ctx.strokeStyle = 'rgba(126, 232, 255, 0.6)'
   ctx.lineWidth = 2
   ctx.setLineDash([6, 8])
   ctx.lineDashOffset = -now * 30
   ctx.beginPath()
-  ctx.arc(centre.x, centre.y, TURN_RADIUS + 4, 0, Math.PI * 2)
+  ctx.arc(centre.x, centre.y, radius, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** Centres of the opening clusters still on the ice (their items are born before the clock starts). */
+function openingClusters(run: RunState): Vec[] {
+  const sums = new Map<number, { x: number; y: number; n: number }>()
+  for (const item of run.items) {
+    if (item.bornAt !== -1) continue
+    const sum = sums.get(item.cluster) ?? { x: 0, y: 0, n: 0 }
+    sum.x += item.x
+    sum.y += item.y
+    sum.n++
+    sums.set(item.cluster, sum)
+  }
+  return [...sums.values()].map((s) => ({ x: s.x / s.n, y: s.y / s.n }))
+}
+
+/** Follow steering, first run: the circle the skater will skate and a pulsing touch spot in its middle. */
+function drawFollowGuide(ctx: CanvasRenderingContext2D, centre: Vec, now: number): void {
+  drawGuide(ctx, centre, FOLLOW_ORBIT, now)
+  const pulse = (now * 0.8) % 1
+  ctx.save()
+  ctx.strokeStyle = `rgba(220, 246, 255, ${0.7 * (1 - pulse)})`
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(centre.x, centre.y, 10 + pulse * 22, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** Where the finger or cursor steers to: a soft ring, so the player sees what the skater is chasing. */
+function drawFollowTarget(ctx: CanvasRenderingContext2D, target: Vec, now: number): void {
+  ctx.save()
+  ctx.strokeStyle = 'rgba(220, 246, 255, 0.45)'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(target.x, target.y, 12 + Math.sin(now * 6) * 1.5, 0, Math.PI * 2)
   ctx.stroke()
   ctx.restore()
 }

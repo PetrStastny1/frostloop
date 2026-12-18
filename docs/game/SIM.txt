@@ -1,45 +1,140 @@
 first-loop window (cluster ahead, hold start): 1.09–1.61 s = 0.53 s
+follow: finger spots within 40 units of the cluster that catch all four: 100%
+decent 0.15±0.08 s, two-halves: first paying loop median 2.1 s, within 5 s 100%, within 20 s 100%
+decent 0.15±0.08 s, follow: first paying loop median 3.0 s, within 5 s 98%, within 20 s 100%
+decent 0.15±0.08 s, joystick: first paying loop median 3.6 s, within 5 s 83%, within 20 s 100%
+slow 0.25±0.10 s, two-halves: first paying loop median 2.2 s, within 5 s 100%, within 20 s 100%
+slow 0.25±0.10 s, follow: first paying loop median 3.0 s, within 5 s 98%, within 20 s 100%
+slow 0.25±0.10 s, joystick: first paying loop median 3.4 s, within 5 s 72%, within 20 s 100%
 
-decent 0.15±0.08 s, two-halves, per lake (40 runs)
-  pond      lvl 0 coins   95  breaks 1.5  sunk 0.0  bestLoop6 90%  runCoins70 83%  streak3 100%
-  mountain  lvl 1 coins  125  breaks 2.4  sunk 0.2  bestLoop8 45%  streak4 75%  runCoins130 50%
-  forest    lvl 2 coins  172  breaks 3.0  sunk 0.2  amber5 65%  loops9 15%  runCoins190 28%
-  fjord     lvl 3 coins  196  breaks 3.5  sunk 0.6  fish2 35%  bestLoop10 57%  runCoins240 25%
-  glacier   lvl 4 coins  201  breaks 3.4  sunk 0.5  gem12 80%  cleanLoops5 35%  runCoins270 15%
-  canal     lvl 6 coins  228  breaks 7.9  sunk 0.3  loops11 45%  streak4 57%  runCoins290 23%
-  aurora    lvl 7 coins  209  breaks 7.0  sunk 0.7  orb3 60%  bestLoop10 35%  runCoins310 10%
-  crater    lvl 8 coins  327  breaks 8.3  sunk 0.7  cleanLoops5 8%  fish2 45%  runCoins380 33%
+decent 0.15±0.08 s, two-halves, per lake (60 runs)
+  pond      lvl 0 coins   92  breaks 1.6  sunk 0.0  bestLoop6 92%  runCoins85 57%  streak3 100%
+  mountain  lvl 1 coins  125  breaks 2.4  sunk 0.2  bestLoop8 45%  streak4 70%  runCoins160 13%
+  forest    lvl 2 coins  164  breaks 3.2  sunk 0.2  amber5 70%  loops9 13%  runCoins230 12%
+  fjord     lvl 3 coins  195  breaks 3.7  sunk 0.5  fish2 40%  bestLoop10 47%  runCoins300 7%
+  glacier   lvl 4 coins  196  breaks 3.3  sunk 0.5  gem12 80%  cleanLoops5 37%  runCoins330 2%
+  canal     lvl 6 coins  227  breaks 7.8  sunk 0.3  loops11 47%  streak4 58%  runCoins380 0%
+  aurora    lvl 7 coins  214  breaks 7.0  sunk 0.6  orb3 52%  bestLoop10 37%  runCoins400 0%
+  crater    lvl 8 coins  323  breaks 8.4  sunk 0.8  cleanLoops5 8%  fish2 48%  runCoins480 7%
 
-slow 0.25±0.10 s, two-halves, per lake (40 runs)
-  pond      lvl 0 coins   64  breaks 1.7  sunk 0.0  bestLoop6 70%  runCoins70 43%  streak3 93%
-  mountain  lvl 1 coins   77  breaks 2.3  sunk 0.5  bestLoop8 13%  streak4 50%  runCoins130 3%
-  forest    lvl 2 coins  115  breaks 2.8  sunk 0.2  amber5 43%  loops9 13%  runCoins190 0%
-  fjord     lvl 3 coins  123  breaks 4.0  sunk 0.4  fish2 43%  bestLoop10 18%  runCoins240 3%
-  glacier   lvl 4 coins  132  breaks 4.1  sunk 0.5  gem12 38%  cleanLoops5 20%  runCoins270 0%
-  canal     lvl 6 coins  159  breaks 9.6  sunk 0.2  loops11 13%  streak4 23%  runCoins290 0%
-  aurora    lvl 7 coins  142  breaks 7.8  sunk 0.6  orb3 48%  bestLoop10 23%  runCoins310 5%
-  crater    lvl 8 coins  226  breaks 9.2  sunk 0.7  cleanLoops5 10%  fish2 43%  runCoins380 8%
+decent 0.15±0.08 s, follow, per lake (60 runs)
+  pond      lvl 0 coins  118  breaks 1.8  sunk 0.0  bestLoop6 97%  runCoins85 95%  streak3 98%
+  mountain  lvl 1 coins  156  breaks 2.6  sunk 0.6  bestLoop8 82%  streak4 60%  runCoins160 47%
+  forest    lvl 2 coins  220  breaks 3.6  sunk 0.2  amber5 87%  loops9 15%  runCoins230 47%
+  fjord     lvl 3 coins  320  breaks 4.3  sunk 0.3  fish2 45%  bestLoop10 90%  runCoins300 48%
+  glacier   lvl 4 coins  324  breaks 4.1  sunk 0.4  gem12 100%  cleanLoops5 30%  runCoins330 52%
+  canal     lvl 6 coins  435  breaks 7.5  sunk 0.6  loops11 37%  streak4 47%  runCoins380 72%
+  aurora    lvl 7 coins  441  breaks 7.0  sunk 0.7  orb3 58%  bestLoop10 88%  runCoins400 58%
+  crater    lvl 8 coins  704  breaks 8.5  sunk 0.8  cleanLoops5 10%  fish2 55%  runCoins480 87%
 
-decent 0.15±0.08 s, 8 careers from a fresh save (median)
+decent 0.15±0.08 s, joystick, per lake (60 runs)
+  pond      lvl 0 coins  100  breaks 1.9  sunk 0.0  bestLoop6 97%  runCoins85 70%  streak3 88%
+  mountain  lvl 1 coins  104  breaks 2.9  sunk 1.3  bestLoop8 73%  streak4 20%  runCoins160 13%
+  forest    lvl 2 coins  174  breaks 3.4  sunk 0.6  amber5 67%  loops9 0%  runCoins230 13%
+  fjord     lvl 3 coins  239  breaks 4.8  sunk 1.0  fish2 52%  bestLoop10 87%  runCoins300 25%
+  glacier   lvl 4 coins  238  breaks 4.1  sunk 1.3  gem12 77%  cleanLoops5 5%  runCoins330 13%
+  canal     lvl 6 coins  286  breaks 8.4  sunk 1.1  loops11 3%  streak4 23%  runCoins380 13%
+  aurora    lvl 7 coins  319  breaks 7.8  sunk 0.9  orb3 50%  bestLoop10 90%  runCoins400 20%
+  crater    lvl 8 coins  445  breaks 9.1  sunk 1.6  cleanLoops5 0%  fish2 42%  runCoins480 42%
+
+slow 0.25±0.10 s, two-halves, per lake (60 runs)
+  pond      lvl 0 coins   63  breaks 1.6  sunk 0.0  bestLoop6 63%  runCoins85 15%  streak3 95%
+  mountain  lvl 1 coins   79  breaks 2.3  sunk 0.6  bestLoop8 18%  streak4 43%  runCoins160 0%
+  forest    lvl 2 coins  113  breaks 2.9  sunk 0.1  amber5 45%  loops9 13%  runCoins230 0%
+  fjord     lvl 3 coins  121  breaks 4.1  sunk 0.4  fish2 37%  bestLoop10 17%  runCoins300 2%
+  glacier   lvl 4 coins  132  breaks 4.3  sunk 0.5  gem12 42%  cleanLoops5 27%  runCoins330 0%
+  canal     lvl 6 coins  159  breaks 8.9  sunk 0.3  loops11 13%  streak4 27%  runCoins380 0%
+  aurora    lvl 7 coins  155  breaks 7.9  sunk 0.5  orb3 52%  bestLoop10 28%  runCoins400 0%
+  crater    lvl 8 coins  235  breaks 8.7  sunk 0.8  cleanLoops5 10%  fish2 43%  runCoins480 2%
+
+slow 0.25±0.10 s, follow, per lake (60 runs)
+  pond      lvl 0 coins  117  breaks 1.7  sunk 0.0  bestLoop6 98%  runCoins85 90%  streak3 98%
+  mountain  lvl 1 coins  155  breaks 2.6  sunk 0.5  bestLoop8 77%  streak4 68%  runCoins160 48%
+  forest    lvl 2 coins  214  breaks 3.8  sunk 0.2  amber5 85%  loops9 12%  runCoins230 38%
+  fjord     lvl 3 coins  289  breaks 4.6  sunk 0.5  fish2 47%  bestLoop10 82%  runCoins300 40%
+  glacier   lvl 4 coins  316  breaks 4.0  sunk 0.6  gem12 98%  cleanLoops5 30%  runCoins330 43%
+  canal     lvl 6 coins  428  breaks 7.8  sunk 0.3  loops11 40%  streak4 45%  runCoins380 62%
+  aurora    lvl 7 coins  434  breaks 6.9  sunk 0.6  orb3 48%  bestLoop10 90%  runCoins400 65%
+  crater    lvl 8 coins  702  breaks 7.8  sunk 0.9  cleanLoops5 7%  fish2 60%  runCoins480 87%
+
+slow 0.25±0.10 s, joystick, per lake (60 runs)
+  pond      lvl 0 coins   90  breaks 1.9  sunk 0.0  bestLoop6 95%  runCoins85 53%  streak3 80%
+  mountain  lvl 1 coins  105  breaks 2.8  sunk 1.1  bestLoop8 83%  streak4 18%  runCoins160 13%
+  forest    lvl 2 coins  146  breaks 4.0  sunk 0.6  amber5 48%  loops9 0%  runCoins230 15%
+  fjord     lvl 3 coins  223  breaks 4.5  sunk 0.9  fish2 50%  bestLoop10 75%  runCoins300 18%
+  glacier   lvl 4 coins  225  breaks 4.6  sunk 1.2  gem12 65%  cleanLoops5 8%  runCoins330 12%
+  canal     lvl 6 coins  298  breaks 8.1  sunk 1.1  loops11 0%  streak4 13%  runCoins380 18%
+  aurora    lvl 7 coins  267  breaks 8.4  sunk 1.1  orb3 37%  bestLoop10 83%  runCoins400 13%
+  crater    lvl 8 coins  361  breaks 10.1  sunk 2.1  cleanLoops5 0%  fish2 35%  runCoins480 17%
+
+decent 0.15±0.08 s, two-halves, 8 careers from a fresh save (median)
   first upgrade after run 1
-  pond      reached   0.0 min   coins/run   79   runs 1.3
-  mountain  reached   0.8 min   coins/run  140   runs 1.3
-  forest    reached   1.7 min   coins/run  177   runs 1.9
-  fjord     reached   4.5 min   coins/run  196   runs 3.1
-  glacier   reached   7.9 min   coins/run  225   runs 1.4
-  canal     reached   9.0 min   coins/run  221   runs 2.8
-  aurora    reached  12.2 min   coins/run  208   runs 3.4
-  crater    reached  15.8 min   coins/run  268   runs 5.5
-  all lakes done 23.0 min, runs 21
+  pond      reached   0.0 min   coins/run   82   runs 1.4
+  mountain  reached   0.8 min   coins/run  132   runs 1.6
+  forest    reached   1.7 min   coins/run  170   runs 1.9
+  fjord     reached   4.5 min   coins/run  204   runs 2.9
+  glacier   reached   7.9 min   coins/run  214   runs 2.6
+  canal     reached   9.9 min   coins/run  258   runs 2.0
+  aurora    reached  12.3 min   coins/run  224   runs 3.6
+  crater    reached  18.0 min   coins/run  284   runs 8.3
+  all lakes done 25.5 min, runs 23
 
-slow 0.25±0.10 s, 8 careers from a fresh save (median)
+decent 0.15±0.08 s, follow, 8 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run  105   runs 1.0
+  mountain  reached   0.8 min   coins/run  195   runs 1.3
+  forest    reached   1.7 min   coins/run  279   runs 1.1
+  fjord     reached   2.7 min   coins/run  325   runs 1.8
+  glacier   reached   4.7 min   coins/run  343   runs 1.4
+  canal     reached   6.9 min   coins/run  434   runs 2.1
+  aurora    reached   9.2 min   coins/run  425   runs 1.0
+  crater    reached  10.4 min   coins/run  589   runs 2.3
+  all lakes done 13.1 min, runs 12
+
+decent 0.15±0.08 s, joystick, 8 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run   93   runs 1.3
+  mountain  reached   0.8 min   coins/run  123   runs 4.0
+  forest    reached   5.6 min   coins/run  197   runs 2.6
+  fjord     reached   7.6 min   coins/run  267   runs 1.8
+  glacier   reached   9.8 min   coins/run  271   runs 3.1
+  canal     reached  13.2 min   coins/run  339   runs 6.0
+  aurora    reached  21.8 min   coins/run  329   runs 2.1
+  crater    reached  24.3 min   coins/run  470   runs 2.5
+  all lakes done 25.6 min, runs 23
+
+slow 0.25±0.10 s, two-halves, 8 careers from a fresh save (median)
   first upgrade after run 1
   pond      reached   0.0 min   coins/run   65   runs 1.1
   mountain  reached   0.8 min   coins/run   84   runs 3.1
   forest    reached   3.6 min   coins/run  118   runs 3.0
   fjord     reached   6.5 min   coins/run  150   runs 7.0
-  glacier   reached  16.0 min   coins/run  156   runs 3.0
-  canal     reached  18.4 min   coins/run  169   runs 5.1
-  aurora    reached  23.4 min   coins/run  160   runs 4.5
-  crater    reached  28.2 min   coins/run  220   runs 6.5
-  all lakes done 37.7 min, runs 34
+  glacier   reached  16.0 min   coins/run  155   runs 2.8
+  canal     reached  17.5 min   coins/run  160   runs 6.9
+  aurora    reached  23.4 min   coins/run  154   runs 4.5
+  crater    reached  28.2 min   coins/run  246   runs 8.5
+  all lakes done 41.6 min, runs 37
+
+slow 0.25±0.10 s, follow, 8 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run  107   runs 1.0
+  mountain  reached   0.8 min   coins/run  170   runs 1.5
+  forest    reached   1.7 min   coins/run  256   runs 1.4
+  fjord     reached   3.6 min   coins/run  310   runs 1.4
+  glacier   reached   4.7 min   coins/run  398   runs 1.4
+  canal     reached   6.9 min   coins/run  425   runs 1.4
+  aurora    reached   8.8 min   coins/run  382   runs 1.8
+  crater    reached  10.4 min   coins/run  618   runs 2.9
+  all lakes done 14.0 min, runs 13
+
+slow 0.25±0.10 s, joystick, 8 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run   93   runs 1.1
+  mountain  reached   0.8 min   coins/run  110   runs 2.3
+  forest    reached   2.6 min   coins/run  180   runs 3.3
+  fjord     reached   6.7 min   coins/run  204   runs 2.1
+  glacier   reached  10.8 min   coins/run  281   runs 3.5
+  canal     reached  13.4 min   coins/run  266   runs 7.5
+  aurora    reached  19.3 min   coins/run  287   runs 2.0
+  crater    reached  21.8 min   coins/run  347   runs 4.4
+  all lakes done 27.6 min, runs 25

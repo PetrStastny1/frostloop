@@ -16,6 +16,7 @@ import {
 } from './config.ts'
 import { circleTouchesPolygon, distanceToSegment, pointInPolygon, polygonCentroid, segmentIntersection, type Vec } from './geometry.ts'
 import { createRng } from './rng.ts'
+import { aimTurn, followTurn } from './steer.ts'
 
 export const STEP = 1 / 60
 const NEAR_MISS_MARGIN = 12
@@ -36,6 +37,12 @@ const WIND_WARNING = 1.2
 export interface SteerInput {
   left: boolean
   right: boolean
+  /** Follow steering: the point the finger or cursor holds, in world units. Turn buttons win over it. */
+  target?: Vec
+  /** Joystick steering: the heading (radians) the stick points to. Turn buttons win over it. */
+  aim?: number
+  /** Follow or joystick steering with the finger lifted: keep carving the current curve. */
+  coast?: boolean
 }
 
 export interface Item extends Vec {
@@ -90,7 +97,8 @@ export interface Skater extends Vec {
   heading: number
   speed: number
   fallenUntil: number
-  turning: -1 | 0 | 1
+  /** -1 (tightest left circle) .. 1 (tightest right circle). */
+  turning: number
   inDrift: boolean
 }
 
@@ -231,7 +239,7 @@ export function advance(state: RunState, frameSeconds: number, inputAt: (time: n
 export function step(state: RunState, input: SteerInput, events: RunEvent[]): void {
   if (state.ended) return
   if (!state.started) {
-    if (!input.left && !input.right) return
+    if (!input.left && !input.right && !input.target && input.aim === undefined) return
     state.started = true
   }
   state.time += STEP
@@ -271,13 +279,20 @@ function updateGust(state: RunState, events: RunEvent[]): void {
   }
 }
 
+function turnFor(s: Skater, input: SteerInput): number {
+  if (input.left !== input.right) return input.left ? -1 : 1
+  if (input.target) return followTurn(s, input.target, s.turning, STEP)
+  if (input.aim !== undefined) return aimTurn(s.heading, input.aim, s.turning, STEP)
+  return input.coast ? s.turning : 0
+}
+
 function moveSkater(state: RunState, input: SteerInput, events: RunEvent[]): void {
   const s = state.skater
   const { width, height } = state.setup
   const fallen = state.time < s.fallenUntil
   s.inDrift = state.zones.some((z) => z.kind === 'drift' && Math.hypot(z.x - s.x, z.y - s.y) < z.radius)
   const speed = (fallen ? s.speed * 0.25 : s.speed) * (s.inDrift ? DRIFT_SLOW : 1)
-  s.turning = fallen ? 0 : input.left === input.right ? 0 : input.left ? -1 : 1
+  s.turning = fallen ? 0 : turnFor(s, input)
   s.heading += (s.turning * s.speed * STEP) / TURN_RADIUS
   const wind = windNow(state)
   s.x += (Math.cos(s.heading) * speed + wind.x) * STEP

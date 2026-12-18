@@ -7,6 +7,8 @@ import film from 'lucide-static/icons/film.svg?raw'
 import flame from 'lucide-static/icons/flame.svg?raw'
 import gauge from 'lucide-static/icons/gauge.svg?raw'
 import hand from 'lucide-static/icons/hand.svg?raw'
+import joystick from 'lucide-static/icons/joystick.svg?raw'
+import mousePointer from 'lucide-static/icons/mouse-pointer-click.svg?raw'
 import hourglass from 'lucide-static/icons/hourglass.svg?raw'
 import lock from 'lucide-static/icons/lock.svg?raw'
 import map from 'lucide-static/icons/map.svg?raw'
@@ -35,8 +37,10 @@ export const ICONS = {
   gauge,
   hand,
   hourglass,
+  joystick,
   lock,
   map,
+  mousePointer,
   music,
   pause,
   play,

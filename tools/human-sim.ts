@@ -2,7 +2,7 @@
 // 1. First-loop timing window.  2. Per-lake earnings and mission rates at plausible upgrade levels.
 // 3. Whole careers from a fresh save: runs to the first upgrade, minutes to each lake and to the end.
 // Usage: node tools/human-sim.ts [runsPerLake] [careers]
-import { botInput, createBotMemory } from '../src/game/logic/bot.ts'
+import { botFollowInput, botInput, botStickInput, createBotMemory } from '../src/game/logic/bot.ts'
 import { LAKES, MISSIONS_TO_UNLOCK, lakeById, lakeMissions, type LakeId, type UpgradeId } from '../src/game/logic/config.ts'
 import {
   applyRun,
@@ -17,7 +17,13 @@ import {
 import { createRng } from '../src/game/logic/rng.ts'
 import { createRun, step, type Item, type RunEvent, type RunState, type SteerInput } from '../src/game/logic/run.ts'
 
-type Scheme = 'one-button' | 'two-halves'
+type Scheme = 'one-button' | 'two-halves' | 'follow' | 'joystick'
+/** A finger that lands within this many units of where it already rests is not a new decision. */
+const SAME_SPOT = 16
+/** A thumb turned less than this (radians) is not a new decision; also the spread of where it ends up. */
+const STICK_STEP = 0.15
+/** Spread of where a finger lands around the spot the player meant, in world units. */
+const FINGER_SPREAD = 10
 /** Seconds between runs: results, a look at the shop, the tap to start. */
 const OVERHEAD = 15
 
@@ -25,16 +31,26 @@ const OVERHEAD = 15
 function humanInput(mean: number, jitter: number, seed: number, scheme: Scheme) {
   const memory = createBotMemory()
   const random = createRng(seed)
+  const gauss = () => (random() + random() + random() - 1.5) * 2
   const pending: { at: number; input: SteerInput }[] = []
   let decided: SteerInput = { left: false, right: false }
   let applied: SteerInput = decided
+  const changed = (a: SteerInput, b: SteerInput): boolean => {
+    if (a.left !== b.left || a.right !== b.right || !a.target !== !b.target || (a.aim === undefined) !== (b.aim === undefined)) return true
+    if (a.aim !== undefined && b.aim !== undefined) return Math.abs(a.aim - b.aim) > STICK_STEP
+    return a.target !== undefined && b.target !== undefined && Math.hypot(a.target.x - b.target.x, a.target.y - b.target.y) > SAME_SPOT
+  }
   return (state: RunState): SteerInput => {
-    const wanted = botInput(state, memory, scheme)
+    const wanted = scheme === 'follow' ? botFollowInput(state, memory) : scheme === 'joystick' ? botStickInput(state, memory) : botInput(state, memory, scheme)
     if (!state.started) return wanted
-    if (wanted.left !== decided.left || wanted.right !== decided.right) {
+    if (changed(wanted, decided)) {
       decided = wanted
-      const gauss = (random() + random() + random() - 1.5) * 2
-      pending.push({ at: state.time + Math.max(0.03, mean + jitter * gauss), input: wanted })
+      const landed = wanted.target
+        ? { ...wanted, target: { x: wanted.target.x + gauss() * FINGER_SPREAD, y: wanted.target.y + gauss() * FINGER_SPREAD } }
+        : wanted.aim !== undefined
+          ? { ...wanted, aim: wanted.aim + gauss() * STICK_STEP }
+          : wanted
+      pending.push({ at: state.time + Math.max(0.03, mean + jitter * gauss()), input: landed })
     }
     while (pending.length > 0 && pending[0].at <= state.time) applied = pending.shift()!.input
     return applied
@@ -69,6 +85,43 @@ function firstLoopWindow(): { from: number; to: number } {
     if (loop && loop.type === 'loop' && loop.items.length === 4) hits.push(t)
   }
   return { from: hits[0] ?? 0, to: hits[hits.length - 1] ?? 0 }
+}
+
+/** Follow steering on the same cluster: share of finger spots within 40 units of its centre that catch all four coins. */
+function followSpotTolerance(): number {
+  let tried = 0
+  let caught = 0
+  for (let ox = -40; ox <= 40; ox += 8) {
+    for (let oy = -40; oy <= 40; oy += 8) {
+      if (Math.hypot(ox, oy) > 40) continue
+      const pond = lakeById('pond')
+      const state = createRun({ lake: { ...pond, hazards: [], itemTarget: 0 }, width: 500, height: 960, duration: 30, trailLength: 650, speed: 170, seed: 3, relic: null })
+      const centre = { x: state.skater.x - 52, y: state.skater.y - 230 }
+      state.items = [0, 1, 2, 3].map(
+        (i): Item => ({ id: 900 + i, kind: 'coin', x: centre.x + Math.cos(i * 2.399963) * 26 * 0.62 * Math.sqrt(i + 0.4), y: centre.y + Math.sin(i * 2.399963) * 26 * 0.62 * Math.sqrt(i + 0.4), vx: 0, vy: 0, bornAt: 0, nudgedAt: -Infinity, cluster: 1 }),
+      )
+      const target = { x: centre.x + ox, y: centre.y + oy }
+      const events: RunEvent[] = []
+      while (state.time < 6 && state.loops === 0 && !events.some((e) => e.type === 'emptyLoop')) step(state, { left: false, right: false, target }, events)
+      const loop = events.find((e) => e.type === 'loop')
+      tried++
+      if (loop && loop.type === 'loop' && loop.items.length === 4) caught++
+    }
+  }
+  return caught / tried
+}
+
+/** Seconds from the first input to the first paying loop on a first run (fresh save, Frozen Pond). */
+function firstLoopSeconds(mean: number, jitter: number, seed: number, scheme: Scheme): number {
+  const state = createRun(runSetupFor(defaultProgress(), 500, 900, seed))
+  const input = humanInput(mean, jitter, seed * 7919, scheme)
+  const events: RunEvent[] = []
+  while (!state.ended) {
+    step(state, input(state), events)
+    if (events.some((e) => e.type === 'loop')) return state.time
+    events.length = 0
+  }
+  return Infinity
 }
 
 /** Buys the cheapest affordable upgrade until nothing is affordable (what most players do). */
@@ -129,12 +182,24 @@ const section = process.env.SIM ?? 'all'
 if (section === 'all' || section === 'window') {
   const window = firstLoopWindow()
   process.stdout.write(`first-loop window (cluster ahead, hold start): ${window.from.toFixed(2)}–${window.to.toFixed(2)} s = ${(window.to - window.from + 0.01).toFixed(2)} s\n`)
+  process.stdout.write(`follow: finger spots within 40 units of the cluster that catch all four: ${Math.round(followSpotTolerance() * 100)}%\n`)
 }
 
 const PLAYERS = [
   ['decent 0.15±0.08 s', 0.15, 0.08],
   ['slow 0.25±0.10 s', 0.25, 0.1],
 ] as const
+const SCHEMES = (process.env.SCHEMES?.split(',') ?? ['two-halves', 'follow', 'joystick']) as Scheme[]
+
+if (section === 'all' || section === 'first') {
+  for (const [label, mean, jitter] of PLAYERS) {
+    for (const scheme of SCHEMES) {
+      const times = Array.from({ length: runsPerLake }, (_, i) => firstLoopSeconds(mean, jitter, i + 1, scheme)).sort((a, b) => a - b)
+      const within = (s: number) => Math.round((times.filter((t) => t <= s).length / times.length) * 100)
+      process.stdout.write(`${label}, ${scheme}: first paying loop median ${times[Math.floor(times.length / 2)].toFixed(1)} s, within 5 s ${within(5)}%, within 20 s ${within(20)}%\n`)
+    }
+  }
+}
 
 if (section === 'all' || section === 'lakes') {
   // Upgrade levels a player plausibly owns when arriving at each lake (from the career runs).
@@ -142,8 +207,8 @@ if (section === 'all' || section === 'lakes') {
     const l = Math.min(8, Math.round(index * 1.1))
     return { blade: l, speed: Math.max(0, l - 1), stamina: l }
   }
-  for (const [label, mean, jitter] of PLAYERS) {
-    process.stdout.write(`\n${label}, two-halves, per lake (${runsPerLake} runs)\n`)
+  for (const [label, mean, jitter] of PLAYERS) for (const scheme of SCHEMES) {
+    process.stdout.write(`\n${label}, ${scheme}, per lake (${runsPerLake} runs)\n`)
     for (const [index, lake] of LAKES.entries()) {
       const progress: Progress = { ...defaultProgress(), runsPlayed: 5, lake: lake.id, upgrades: arrival(index) }
       const done = new Map(lakeMissions(lake.id).map((m) => [m.id, 0]))
@@ -151,7 +216,7 @@ if (section === 'all' || section === 'lakes') {
       let breaks = 0
       let collapses = 0
       for (let seed = 1; seed <= runsPerLake; seed++) {
-        const state = playRun(createRun(runSetupFor(progress, 500, 900, seed)), humanInput(mean, jitter, seed * 7919, 'two-halves'))
+        const state = playRun(createRun(runSetupFor(progress, 500, 900, seed)), humanInput(mean, jitter, seed * 7919, scheme))
         coins += state.coins
         breaks += state.breaks
         collapses += state.collapses
@@ -167,13 +232,13 @@ if (section === 'all' || section === 'lakes') {
 }
 
 if (section === 'all' || section === 'career') {
-  for (const [label, mean, jitter] of PLAYERS) {
-    const results = Array.from({ length: careers }, (_, i) => career(mean, jitter, i + 1, 'two-halves'))
+  for (const [label, mean, jitter] of PLAYERS) for (const scheme of SCHEMES) {
+    const results = Array.from({ length: careers }, (_, i) => career(mean, jitter, i + 1, scheme))
     const median = (values: number[]) => {
       const sorted = [...values].sort((a, b) => a - b)
       return sorted[Math.floor(sorted.length / 2)]
     }
-    process.stdout.write(`\n${label}, ${careers} careers from a fresh save (median)\n`)
+    process.stdout.write(`\n${label}, ${scheme}, ${careers} careers from a fresh save (median)\n`)
     process.stdout.write(`  first upgrade after run ${median(results.map((r) => r.firstUpgradeRun))}\n`)
     for (const lake of LAKES) {
       const at = results.map((r) => r.lakeAt[lake.id] ?? Infinity)

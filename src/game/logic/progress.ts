@@ -19,7 +19,7 @@ import {
 import { dailyReward, previousDay, twistedLake, type DailyChallenge } from './daily.ts'
 import type { RunSetup, RunState } from './run.ts'
 
-export type ControlScheme = 'one-button' | 'two-halves'
+export type ControlScheme = 'follow' | 'joystick' | 'two-halves' | 'one-button'
 
 export interface Settings {
   control: ControlScheme
@@ -40,7 +40,7 @@ export interface DailyRecord {
 }
 
 export interface Progress {
-  version: 2
+  version: 3
   coins: number
   upgrades: Record<UpgradeId, number>
   missions: string[]
@@ -72,7 +72,7 @@ export interface RunSummary {
 
 export function defaultProgress(): Progress {
   return {
-    version: 2,
+    version: 3,
     coins: 0,
     upgrades: { blade: 0, speed: 0, stamina: 0 },
     missions: [],
@@ -84,7 +84,7 @@ export function defaultProgress(): Progress {
     outfit: 'classic',
     outfits: ['classic'],
     daily: { day: null, best: 0, lastDone: null, streak: 0 },
-    settings: { control: 'two-halves', shake: 1, sound: true, music: true, reduceFlash: false },
+    settings: { control: 'follow', shake: 1, sound: true, music: true, reduceFlash: false },
   }
 }
 
@@ -289,14 +289,30 @@ const LEGACY_MISSIONS: Record<string, string> = {
   'pond-earn40': 'pond-runCoins40',
   'mountain-loop8': 'mountain-bestLoop8',
   'fjord-loop10': 'fjord-bestLoop10',
+  // Version 2 coin targets, raised in version 3 for follow steering: a mission already done stays done.
+  'pond-runCoins70': 'pond-runCoins85',
+  'mountain-runCoins130': 'mountain-runCoins160',
+  'forest-runCoins190': 'forest-runCoins230',
+  'fjord-runCoins240': 'fjord-runCoins300',
+  'glacier-runCoins270': 'glacier-runCoins330',
+  'canal-runCoins290': 'canal-runCoins380',
+  'aurora-runCoins310': 'aurora-runCoins400',
+  'crater-runCoins380': 'crater-runCoins480',
 }
 
-/** Old saves (version 1, three lakes) keep coins, upgrade levels, missions and settings. */
+const CONTROL_SCHEMES: readonly ControlScheme[] = ['follow', 'joystick', 'two-halves', 'one-button']
+
+/**
+ * Old saves keep coins, upgrade levels, missions and settings. Before version 3 two halves was the default
+ * and saves cannot tell it from a deliberate pick, so it becomes follow steering; one button was always a choice.
+ */
 export function migrate(raw: unknown): Progress {
   const base = defaultProgress()
   if (typeof raw !== 'object' || raw === null) return base
   const saved = raw as Partial<Omit<Progress, 'version'>> & { version?: number }
-  if (saved.version !== 1 && saved.version !== 2) return base
+  if (saved.version !== 1 && saved.version !== 2 && saved.version !== 3) return base
+  const settings = { ...base.settings, ...saved.settings }
+  if (!CONTROL_SCHEMES.includes(settings.control) || (saved.version < 3 && settings.control === 'two-halves')) settings.control = 'follow'
   const levels = { ...base.upgrades, ...saved.upgrades }
   for (const id of ['blade', 'speed', 'stamina'] as const) {
     const max = upgradeById(id).costs.length
@@ -306,7 +322,7 @@ export function migrate(raw: unknown): Progress {
   const progress: Progress = {
     ...base,
     ...saved,
-    version: 2,
+    version: 3,
     coins: Math.max(0, Math.floor(Number(saved.coins) || 0)),
     upgrades: levels,
     missions: Array.isArray(saved.missions)
@@ -318,7 +334,7 @@ export function migrate(raw: unknown): Progress {
     outfits: Array.isArray(saved.outfits) && saved.outfits.length ? saved.outfits.filter((o) => OUTFITS.some((x) => x.id === o)) : ['classic'],
     outfit: OUTFITS.some((x) => x.id === saved.outfit) ? (saved.outfit as OutfitId) : 'classic',
     daily: { ...base.daily, ...saved.daily },
-    settings: { ...base.settings, ...saved.settings },
+    settings,
   }
   if (!progress.outfits.includes(progress.outfit)) progress.outfit = 'classic'
   if (!isLakeUnlocked(progress, progress.lake)) progress.lake = 'pond'

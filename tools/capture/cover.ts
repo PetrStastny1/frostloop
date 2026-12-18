@@ -103,5 +103,5 @@ for (const p of fx.particles) p.life = Math.max(p.life, p.max * 0.7)
 fx.flashes[0].life = fx.flashes[0].max * 0.92
 document.body.style.margin = '0'
 await preloadRelicGlyph('compass')
-scene.draw(ctx, run, { scale, offsetX: 0, offsetY: 0, dpr: 1, width: W, height: H, itemScale: 1.6 }, fx, 2.2, { outfit: outfitById('classic'), guide: false, reduceMotion: true })
+scene.draw(ctx, run, { scale, offsetX: 0, offsetY: 0, dpr: 1, width: W, height: H, itemScale: 1.6 }, fx, 2.2, { outfit: outfitById('classic'), guide: 'none', target: null, reduceMotion: true })
 document.body.dataset.ready = '1'
