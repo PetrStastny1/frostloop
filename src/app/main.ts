@@ -55,7 +55,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 /** Render resolution factors, stepped down by adaptResolution(). */
 const RESOLUTION_STEPS = [1, 0.8, 0.65, 0.5]
 let resolutionStep = 0
-let slowFrames = 0
+let slowFrames = 1 / 60
+let sampledFrames = 0
 
 let progress: Progress = loadProgress()
 let saveFailed = false
@@ -100,9 +101,12 @@ function isPortrait(width: number, height: number): boolean {
 
 function adaptResolution(realDt: number): void {
   if (resolutionStep >= RESOLUTION_STEPS.length - 1) return
-  slowFrames = realDt > 1 / 50 ? slowFrames + 1 : Math.max(0, slowFrames - 2)
-  if (slowFrames > 45) {
-    slowFrames = 0
+  // Average frame time over about a second; below 55 fps for that long means the phone is struggling.
+  slowFrames = slowFrames * 0.97 + realDt * 0.03
+  sampledFrames++
+  if (sampledFrames > 90 && slowFrames > 1 / 55) {
+    sampledFrames = 0
+    slowFrames = 1 / 60
     resolutionStep++
     view = fitView(run)
   }

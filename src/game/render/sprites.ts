@@ -20,7 +20,7 @@ function halo(ctx: CanvasRenderingContext2D, r: number, colour: string, reach: n
 }
 
 const coin: Painter = (ctx, r) => {
-  halo(ctx, r, 'rgba(255, 190, 70, 0.30)', 2.6)
+  halo(ctx, r, 'rgba(255, 190, 70, 0.34)', 2)
   ctx.fillStyle = SHADOW
   ctx.beginPath()
   ctx.ellipse(2, 4, r, r * 0.8, 0, 0, Math.PI * 2)
@@ -62,7 +62,7 @@ const coin: Painter = (ctx, r) => {
 }
 
 const gem: Painter = (ctx, r) => {
-  halo(ctx, r, 'rgba(110, 210, 255, 0.32)', 2.6)
+  halo(ctx, r, 'rgba(110, 210, 255, 0.36)', 2)
   ctx.fillStyle = SHADOW
   ctx.beginPath()
   ctx.ellipse(2, 5, r * 0.9, r * 0.6, 0, 0, Math.PI * 2)
@@ -100,7 +100,7 @@ const gem: Painter = (ctx, r) => {
 }
 
 const amber: Painter = (ctx, r) => {
-  halo(ctx, r, 'rgba(255, 150, 40, 0.34)', 2.6)
+  halo(ctx, r, 'rgba(255, 150, 40, 0.38)', 2)
   ctx.fillStyle = SHADOW
   ctx.beginPath()
   ctx.ellipse(2, 4, r, r * 0.75, 0, 0, Math.PI * 2)
@@ -245,7 +245,7 @@ const warning: Painter = (ctx, r) => halo(ctx, r * 0.6, 'rgba(255, 80, 60, 0.65)
 
 const PAINTERS: Record<Exclude<ItemKind, 'fish'> | HazardKind | 'glow' | 'warning', Painter> = { coin, gem, amber, orb, relic, snowball, stone, puck, glow, warning }
 /** How far beyond the radius each sprite reaches (halo, shadow). */
-const REACH: Record<keyof typeof PAINTERS, number> = { coin: 2.7, gem: 2.7, amber: 2.7, orb: 3.1, relic: 3, snowball: 1.6, stone: 1.6, puck: 1.6, glow: 2.8, warning: 2.6 }
+const REACH: Record<keyof typeof PAINTERS, number> = { coin: 2.05, gem: 2.05, amber: 2.05, orb: 3.1, relic: 3, snowball: 1.6, stone: 1.6, puck: 1.6, glow: 2.8, warning: 2.6 }
 
 const cache = new Map<string, HTMLCanvasElement>()
 

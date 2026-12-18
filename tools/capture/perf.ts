@@ -15,7 +15,8 @@ for (const [name, viewport, dpr] of [
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(throttle) })
   await page.getByTestId('play').click()
   await page.keyboard.down('ArrowLeft')
-  await page.waitForTimeout(1500)
+  // Warm-up lets the adaptive resolution settle; the number reported is the steady state.
+  await page.waitForTimeout(Number(process.env.WARMUP ?? 6000))
   const frames = await page.evaluate(
     () =>
       new Promise<number[]>((resolve) => {
