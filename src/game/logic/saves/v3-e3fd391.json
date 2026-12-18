@@ -1,0 +1,45 @@
+{
+  "version": 3,
+  "coins": 2403,
+  "upgrades": {
+    "blade": 2,
+    "speed": 1,
+    "stamina": 1
+  },
+  "missions": [
+    "pond-bestLoop6",
+    "pond-runCoins85",
+    "mountain-bestLoop8",
+    "mountain-runCoins160",
+    "forest-runCoins230"
+  ],
+  "lake": "forest",
+  "runsPlayed": 5,
+  "bestRun": 1000,
+  "bestByLake": {
+    "pond": 1000,
+    "mountain": 1000,
+    "forest": 300
+  },
+  "relics": [
+    "feather"
+  ],
+  "outfit": "pine",
+  "outfits": [
+    "classic",
+    "pine"
+  ],
+  "daily": {
+    "day": "2026-12-17",
+    "best": 60,
+    "lastDone": "2026-12-17",
+    "streak": 2
+  },
+  "settings": {
+    "control": "follow",
+    "shake": 1,
+    "sound": true,
+    "music": true,
+    "reduceFlash": false
+  }
+}

@@ -350,66 +350,116 @@ const LEGACY_MISSIONS: Record<string, string> = {
   'canal-loops11': 'canal-loops9',
 }
 
-/** Saved best runs, checked; saves before version 4 start the lake score from the best run on each lake. */
-function migrateTopRuns(saved: { topRuns?: Partial<Record<LakeId, unknown>>; bestByLake?: Partial<Record<LakeId, number>> }): Progress['topRuns'] {
-  const result: Progress['topRuns'] = {}
+// A save is untrusted input (edited, truncated, written by an older build): every field is checked on its own,
+// so one bad field falls back to its default instead of taking the rest of the progress with it.
+type SavedFields = Record<string, unknown>
+
+const isRecord = (value: unknown): value is SavedFields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A whole, non-negative, finite number; anything else is 0. */
+function count(value: unknown, max = Number.MAX_SAFE_INTEGER): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(0, Math.floor(value))) : 0
+}
+
+const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((x): x is string => typeof x === 'string'))] : [])
+
+const isLakeId = (value: unknown): value is LakeId => LAKES.some((l) => l.id === value)
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
+const dayOrNull = (value: unknown): string | null => (typeof value === 'string' && DAY_KEY.test(value) ? value : null)
+
+function migrateUpgrades(saved: unknown): Progress['upgrades'] {
+  const levels = isRecord(saved) ? saved : {}
+  const result = { blade: 0, speed: 0, stamina: 0 }
+  for (const id of ['blade', 'speed', 'stamina'] as const) result[id] = count(levels[id], upgradeById(id).costs.length)
+  return result
+}
+
+function migrateBestByLake(saved: unknown): Progress['bestByLake'] {
+  const result: Progress['bestByLake'] = {}
+  if (!isRecord(saved)) return result
   for (const lake of LAKES) {
-    const runs = saved.topRuns?.[lake.id]
-    const list = Array.isArray(runs) ? runs : saved.bestByLake?.[lake.id] !== undefined ? [saved.bestByLake[lake.id]] : []
-    const clean = list.map((n) => Math.max(0, Math.floor(Number(n) || 0))).filter((n) => n > 0)
+    const best = count(saved[lake.id])
+    if (best > 0) result[lake.id] = best
+  }
+  return result
+}
+
+/** Saved best runs, checked; saves before version 4 start the lake score from the best run on each lake. */
+function migrateTopRuns(saved: SavedFields): Progress['topRuns'] {
+  const result: Progress['topRuns'] = {}
+  const topRuns = isRecord(saved.topRuns) ? saved.topRuns : {}
+  const bestByLake = isRecord(saved.bestByLake) ? saved.bestByLake : {}
+  for (const lake of LAKES) {
+    const runs = topRuns[lake.id]
+    const list: unknown[] = Array.isArray(runs) ? runs : lake.id in bestByLake ? [bestByLake[lake.id]] : []
+    const clean = list.map((n) => count(n)).filter((n) => n > 0)
     if (clean.length) result[lake.id] = clean.sort((a, b) => b - a).slice(0, SCORED_RUNS)
   }
   return result
 }
 
+function migrateDaily(saved: unknown): DailyRecord {
+  if (!isRecord(saved)) return defaultProgress().daily
+  return { day: dayOrNull(saved.day), best: count(saved.best), lastDone: dayOrNull(saved.lastDone), streak: count(saved.streak) }
+}
+
 const CONTROL_SCHEMES: readonly ControlScheme[] = ['follow', 'drag', 'joystick', 'two-halves', 'one-button']
+
+/**
+ * Before version 3 two halves was the default and saves cannot tell it from a deliberate pick, so it becomes
+ * follow steering; one button was always a choice.
+ */
+function migrateSettings(saved: unknown, version: number): Settings {
+  const base = defaultProgress().settings
+  if (!isRecord(saved)) return base
+  let control = CONTROL_SCHEMES.find((c) => c === saved.control) ?? base.control
+  if (version < 3 && control === 'two-halves') control = 'follow'
+  // Before version 4 'joystick' was the floating stick, picked on purpose: that is 'drag' now ('joystick' is the finger).
+  // Later in version 4 the default 'follow' became hold-to-steer (toward the finger) and drag moved to 'drag'.
+  // A stored 'follow' is the old default (an explicit pick of it cannot be told apart), so it keeps the id and
+  // gets the new default; the other schemes were always explicit picks and stay.
+  if (version < 4 && control === 'joystick') control = 'drag'
+  const flag = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback)
+  return {
+    control,
+    shake: typeof saved.shake === 'number' && Number.isFinite(saved.shake) ? Math.min(1, Math.max(0, saved.shake)) : base.shake,
+    sound: flag(saved.sound, base.sound),
+    music: flag(saved.music, base.music),
+    reduceFlash: flag(saved.reduceFlash, base.reduceFlash),
+  }
+}
 
 /**
  * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Version 4 opens lakes by
  * missions and stars and drops the coin missions, so lakes re-open under the new rule (no build with an older
- * save format was released). Before version 3 two halves was the default
- * and saves cannot tell it from a deliberate pick, so it becomes follow steering; one button was always a choice.
+ * save format was released).
  */
 export function migrate(raw: unknown): Progress {
   const base = defaultProgress()
-  if (typeof raw !== 'object' || raw === null) return base
-  const saved = raw as Partial<Omit<Progress, 'version'>> & { version?: number }
-  if (saved.version !== 1 && saved.version !== 2 && saved.version !== 3 && saved.version !== 4) return base
-  const settings = { ...base.settings, ...saved.settings }
-  if (!CONTROL_SCHEMES.includes(settings.control) || (saved.version < 3 && settings.control === 'two-halves')) settings.control = 'follow'
-  // Before version 4 'joystick' was the floating stick, picked on purpose: that is 'drag' now ('joystick' is the finger).
-  if (saved.version < 4 && settings.control === 'joystick') settings.control = 'drag'
-  // Later in version 4 the default 'follow' became hold-to-steer (toward the finger) and drag moved to 'drag'.
-  // A stored 'follow' is the old default (an explicit pick of it cannot be told apart), so it keeps the id and
-  // gets the new default; the other schemes were always explicit picks and stay.
-  const levels = { ...base.upgrades, ...saved.upgrades }
-  for (const id of ['blade', 'speed', 'stamina'] as const) {
-    const max = upgradeById(id).costs.length
-    levels[id] = Math.max(0, Math.min(max, Math.floor(Number(levels[id]) || 0)))
-  }
-  const knownLake = LAKES.some((l) => l.id === saved.lake)
+  if (!isRecord(raw)) return base
+  const version = raw.version
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) return base
+  const outfits = strings(raw.outfits).filter((o): o is OutfitId => o !== 'classic' && OUTFITS.some((x) => x.id === o))
+  const trails = strings(raw.trails).filter((t): t is TrailId => t !== 'frost' && TRAILS.some((x) => x.id === t))
   const progress: Progress = {
-    ...base,
-    ...saved,
     version: 4,
-    coins: Math.max(0, Math.floor(Number(saved.coins) || 0)),
-    upgrades: levels,
-    missions: Array.isArray(saved.missions)
-      ? saved.missions.filter((m) => typeof m === 'string').map((m) => LEGACY_MISSIONS[m] ?? m).filter((m) => MISSIONS.some((x) => x.id === m))
-      : [],
-    lake: knownLake ? (saved.lake as LakeId) : 'pond',
-    bestByLake: saved.bestByLake ?? {},
-    topRuns: migrateTopRuns(saved),
-    relics: Array.isArray(saved.relics) ? saved.relics.filter((r) => ALL_RELICS.includes(r)) : [],
-    outfits: Array.isArray(saved.outfits) && saved.outfits.length ? saved.outfits.filter((o) => OUTFITS.some((x) => x.id === o)) : ['classic'],
-    outfit: OUTFITS.some((x) => x.id === saved.outfit) ? (saved.outfit as OutfitId) : 'classic',
-    trails: ['frost', ...(Array.isArray(saved.trails) ? saved.trails.filter((x) => x !== 'frost' && TRAILS.some((y) => y.id === x)) : [])],
-    trail: TRAILS.some((x) => x.id === saved.trail) ? (saved.trail as TrailId) : 'frost',
-    daily: { ...base.daily, ...saved.daily },
-    settings,
+    coins: count(raw.coins),
+    upgrades: migrateUpgrades(raw.upgrades),
+    missions: [...new Set(strings(raw.missions).map((m) => LEGACY_MISSIONS[m] ?? m))].filter((m) => MISSIONS.some((x) => x.id === m)),
+    lake: isLakeId(raw.lake) ? raw.lake : 'pond',
+    runsPlayed: count(raw.runsPlayed),
+    bestRun: count(raw.bestRun),
+    bestByLake: migrateBestByLake(raw.bestByLake),
+    topRuns: migrateTopRuns(raw),
+    relics: strings(raw.relics).filter((r) => ALL_RELICS.includes(r)),
+    outfits: ['classic', ...outfits],
+    outfit: outfits.find((o) => o === raw.outfit) ?? 'classic',
+    trails: ['frost', ...trails],
+    trail: trails.find((t) => t === raw.trail) ?? 'frost',
+    daily: migrateDaily(raw.daily),
+    settings: migrateSettings(raw.settings, version),
   }
-  if (!progress.outfits.includes(progress.outfit)) progress.outfit = 'classic'
-  if (!progress.trails.includes(progress.trail)) progress.trail = 'frost'
   if (!isLakeUnlocked(progress, progress.lake)) progress.lake = 'pond'
   return progress
 }
