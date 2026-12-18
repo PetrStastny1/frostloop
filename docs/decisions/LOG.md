@@ -18,3 +18,16 @@ Formát: datum · otázka · rozhodnutí · důvod · stav.
 12. **Brána vzhledu: doporučuji směr 1 Polar Night.** Důvody v `docs/design/variants/README.md`. Výběr dělá Petr. · čeká na Petra
 13. **Dvojice shluků (45 % nových shluků, 100 jednotek od sebe).** Sebekritika ukázala, že bez nich se skoro vždy vyplatí nejmenší kruh kolem jednoho shluku a rozhodnutí „velká smyčka kvůli násobiči“ (kritérium 3 testu) by v prvních jezerech chybělo. Smyčka kolem obou potřebuje ~520+ jednotek stopy, takže dává smysl vylepšovat Čepel. · k ověření testem
 14. **Role kritika a designéra dělal tentýž agent** (v tomto běhu nebylo možné spustit samostatné subagenty). Sebekritika v `docs/review/CRITIC-hratelna-verze.md` proto není nezávislá; před stavbou plné verze ji zopakovat nezávislým `game-critic`. · otevřené
+
+## 2026-12-18 – opravy po nezávislé kritice (`/home/claude/research/frostloop-kritika.md`)
+
+15. **Výchozí ovládání: dvě poloviny** (dotyk vlevo/vpravo, na desktopu ←/→ nebo A/D), jedno tlačítko zůstává v Nastavení. Nahrazuje bod 3: simulace se zpožděním reakce 0,15 ± 0,08 s dává s dvěma polovinami 85 mincí za jízdu na rybníku, s jedním tlačítkem 54. Staré uložené hry si volbu nechávají. · platí, ověřit testem se 7 lidmi
+16. **Tolerance chycení:** věc se počítá, když se smyčky dotkne aspoň okrajem (střed blíž než poloměr věci + 8 jednotek od hrany smyčky). Okno načasování pro shluk 4 mincí před bruslařem 0,29 s → 0,53 s (`tools/human-sim.ts`). Magnet z kritiky jsem nedělal, flyery už mince odnášejí. · platí
+17. **Start čeká na první vstup** a po obou stranách bruslaře leží shluk 4 mincí přesně v nejmenším kruhu doleva i doprava. První podržení tak vždy uzavře smyčku s ×2 bez ohledu na reakční dobu. Nahrazuje bod 5 (čárkované kruhy jsou teď kolem obou shluků, jen v první jízdě). · platí
+18. **Projetí mincí bez smyčky** dá odezvu: mince se zatřese, kolem ní se rozběhne čárkovaný kruh, tiché cinknutí, v prvních dvou jízdách do první smyčky i nápis „Circle it“. · platí
+19. **Odemčené jezero je hned další cíl:** `applyRun` přepne `progress.lake` na nové jezero a hlavní tlačítko výsledků ukáže jeho název s ikonou přehrát. · platí
+20. **Přeladění fjordu kvůli misi „10 v jedné smyčce“:** shluky 6–11 věcí (dřív 5–9), cíl 18 věcí, 4 zlaté ryby (dřív 3). Simulace, slušný hráč (reakce 0,15 ± 0,08 s, dvě poloviny), 120 jízd na jezero: rybník 98 % / 99 %, hory 74 % / 77 %, fjord ryby 38 % a 10 v jedné smyčce 64 % jízd. Pomalý hráč (0,25 s) 30 % u „10 v jedné smyčce“. Čísla misí beze změny. Výdělek ve fjordu je vyšší (≈ 250 mincí za jízdu), ekonomiku vylepšení jsem neměnil. · k doladění testem
+21. **Otočení telefonu za jízdy** otočí celé jezero o 90° (tuhá rotace, tvary shluků i stopy zůstanou) a jízdu pozastaví. · platí
+22. **Jezera se liší na první pohled:** rybník tyrkysové poledne se sněhem a rákosím, hory fialový soumrak s odrazy štítů a balvany, fjord noc s polární září a hvězdami. Na malých obrazovkách (měřítko < 0,9) se poklady a bruslař kreslí 1,3× větší; logické poloměry se nemění. · platí
+23. **Hudba přes Web Audio** (84 BPM, Am9–Fmaj7–C–G, pad, basa, arpeggio, při sérii ×2+ vyšší vrstva). Vypínač na úvodní obrazovce a v Nastavení (`settings.music`), při skryté stránce se zvuk pozastaví. · platí
+24. **Výsledky blokují tlačítka 0,7 s** proti ťuknutí, které dobíhá z jízdy. · platí

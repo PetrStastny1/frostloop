@@ -17,6 +17,7 @@ export interface Settings {
   /** Screen shake strength 0..1. */
   shake: number
   sound: boolean
+  music: boolean
   reduceFlash: boolean
 }
 
@@ -50,7 +51,7 @@ export function defaultProgress(): Progress {
     lake: 'pond',
     runsPlayed: 0,
     bestRun: 0,
-    settings: { control: 'one-button', shake: 1, sound: true, reduceFlash: false },
+    settings: { control: 'two-halves', shake: 1, sound: true, music: true, reduceFlash: false },
   }
 }
 
@@ -139,5 +140,7 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
     bestRun: Math.max(progress.bestRun, summary.coins),
   }
   const unlocked = LAKES.filter((l) => !isLakeUnlocked(progress, l.id) && isLakeUnlocked(next, l.id)).map((l) => l.id)
-  return { progress: next, completed, unlocked }
+  // A new lake becomes the next destination, so "skate" leads there without visiting the lake menu.
+  const destination = unlocked[unlocked.length - 1] ?? next.lake
+  return { progress: { ...next, lake: destination }, completed, unlocked }
 }

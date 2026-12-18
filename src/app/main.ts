@@ -1,9 +1,9 @@
 import '../styles/main.css'
 import { Sound } from '../game/feedback/audio.ts'
 import { botInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
-import { MISSIONS, WORLD_LONG_MAX, WORLD_SHORT, lakeById, type LakeId, type MissionId, type UpgradeId } from '../game/logic/config.ts'
+import { MISSIONS, TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeById, type LakeId, type MissionId, type UpgradeId } from '../game/logic/config.ts'
 import { applyRun, buyUpgrade, defaultProgress, missionValue, runSetupFor, summarize, type Progress, type Settings } from '../game/logic/progress.ts'
-import { advance, createRun, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
+import { advance, createRun, rotateWorld, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
 import { Fx } from '../game/render/fx.ts'
 import { Scene, trailColor, type View } from '../game/render/scene.ts'
 import { Playtest } from '../game/stats.ts'
@@ -24,7 +24,6 @@ const debug = new URLSearchParams(location.search).has('debug')
 
 let progress: Progress = loadProgress()
 const sound = new Sound()
-sound.enabled = progress.settings.sound
 const fx = new Fx()
 const scene = new Scene()
 const playtest = new Playtest()
@@ -35,7 +34,12 @@ let botMemory: BotMemory = createBotMemory()
 let view: View = fitView(run)
 let endingTimer = 0
 let collapses = 0
-let firstLoopDone = false
+/** Page-wide: the playtest records time to the very first loop once. */
+let firstLoopRecorded = false
+/** Per run: the first loop of this run clears the steering hint. */
+let runLoopSeen = false
+let keepHintUntilLoop = false
+let wasStarted = false
 let lastFrame = performance.now()
 let fps = 60
 const input: SteerInput = { left: false, right: false }
@@ -56,6 +60,10 @@ function worldSize(): { width: number; height: number } {
   return { width: Math.round(Math.min(WORLD_LONG_MAX, WORLD_SHORT / aspect)), height: WORLD_SHORT }
 }
 
+function isPortrait(width: number, height: number): boolean {
+  return height >= width
+}
+
 function fitView(state: RunState): View {
   const dpr = Math.min(2, devicePixelRatio || 1)
   const top = hudTopInset()
@@ -71,17 +79,22 @@ function fitView(state: RunState): View {
     height: innerHeight,
     offsetX: (innerWidth - state.setup.width * scale) / 2,
     offsetY: top + (availH - state.setup.height * scale) / 2,
+    // On small screens treasures and the skater are drawn larger, so a coin is not a 16 px dot.
+    itemScale: scale < 0.9 ? 1.3 : 1,
   }
 }
 
 function createAttractRun(): RunState {
   const { width, height } = worldSize()
   const setup = runSetupFor({ ...progress, runsPlayed: 1 }, width, height, 1 + Math.floor(Math.random() * 1e6))
-  return createRun({ ...setup, duration: 1e9 })
+  const attract = createRun({ ...setup, duration: 1e9 })
+  attract.started = true
+  return attract
 }
 
 function applySettings(settings: Settings): void {
   sound.enabled = settings.sound
+  sound.music = settings.music
   fx.shakeStrength = settings.shake
   fx.reduceFlash = settings.reduceFlash
 }
@@ -112,6 +125,13 @@ function goTitle(): void {
       shop: () => openShop(goTitle),
       lakes: openLakes,
       settings: () => openSettings(goTitle),
+      toggleMusic: () => {
+        sound.unlock()
+        const settings = { ...progress.settings, music: !progress.settings.music }
+        persist({ ...progress, settings })
+        applySettings(settings)
+        goTitle()
+      },
     }),
   )
 }
@@ -169,13 +189,24 @@ function startRun(): void {
   fx.particles = []
   collapses = 0
   scene.guide = progress.runsPlayed === 0
+  runLoopSeen = false
+  wasStarted = false
+  keepHintUntilLoop = progress.runsPlayed < 2
   mode = 'run'
   show(null)
   buildHud()
+  // The skater waits for the first input, so the hint shows at every start.
   hint.hidden = false
-  if (progress.runsPlayed < 2 || progress.settings.control === 'two-halves') hint.replaceChildren(holdHint(progress.settings.control))
-  else hint.replaceChildren()
-  if (progress.settings.control === 'two-halves') setTimeout(() => mode === 'run' && hint.replaceChildren(), 2400)
+  hint.replaceChildren(holdHint(progress.settings.control))
+}
+
+/** Later runs drop the hint shortly after the first input; the first two keep it until a loop closes. */
+function onRunStarted(): void {
+  if (keepHintUntilLoop) return
+  const current = run
+  setTimeout(() => {
+    if (run === current && mode === 'run') hint.replaceChildren()
+  }, 1200)
 }
 
 function pause(): void {
@@ -295,10 +326,13 @@ function react(events: RunEvent[]): void {
         if (e.multiplier > 1) fx.popup({ x: e.centre.x, y: e.centre.y - 26 }, `×${e.multiplier}`, 20 + e.multiplier * 6, e.multiplier >= 5 ? '#ffd86b' : e.multiplier >= 3 ? '#ffe9a8' : '#bff3ff', 0, 1.1)
         sound.collect(e.items.length, e.multiplier)
         if (navigator.vibrate) navigator.vibrate(big ? [18, 30, 24] : 12)
-        if (mode === 'run' && !firstLoopDone) {
-          firstLoopDone = true
-          playtest.firstLoop()
-          if (progress.settings.control === 'one-button') hint.replaceChildren()
+        if (mode === 'run' && !runLoopSeen) {
+          runLoopSeen = true
+          hint.replaceChildren()
+          if (!firstLoopRecorded) {
+            firstLoopRecorded = true
+            playtest.firstLoop()
+          }
         }
         break
       }
@@ -338,6 +372,12 @@ function react(events: RunEvent[]): void {
         break
       case 'hazardIn':
         fx.ring(e.hazard, 4, 40, '#ffffff', 0.6, 2)
+        break
+      case 'passOver':
+        // Skating over a treasure does nothing: wobble it and draw the circle that would catch it.
+        fx.ring(e.item, TURN_RADIUS * 0.5, TURN_RADIUS + 6, '#bff3ff', 0.9, 2, true)
+        if (mode === 'run' && progress.runsPlayed < 2 && !runLoopSeen) fx.popup({ x: e.item.x, y: e.item.y - 30 }, t('circleIt'), 15, '#dff6ff', 0, 1.1)
+        sound.tick()
         break
       case 'spawn':
         break
@@ -414,9 +454,27 @@ addEventListener('blur', () => {
   pause()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause()
+  if (document.hidden) {
+    pause()
+    sound.suspend()
+  } else sound.resume()
 })
+// Audio may only start after a gesture; the first tap anywhere starts the music.
+addEventListener('pointerdown', () => sound.unlock(), { once: true })
+addEventListener('keydown', () => sound.unlock(), { once: true })
+
 addEventListener('resize', () => {
+  if (mode === 'title') {
+    run = createAttractRun()
+    botMemory = createBotMemory()
+  } else {
+    const world = worldSize()
+    // A phone turned mid-run: turn the lake with it instead of squeezing it into a strip.
+    if (isPortrait(world.width, world.height) !== isPortrait(run.setup.width, run.setup.height)) {
+      rotateWorld(run)
+      pause()
+    }
+  }
   view = fitView(run)
 })
 
@@ -435,6 +493,11 @@ function frame(now: number): void {
       const steer = mode === 'title' ? () => botInput(run, botMemory, 'one-button') : () => input
       react(advance(run, realDt, steer))
     }
+    if (mode === 'run' && run.started && !wasStarted) {
+      wasStarted = true
+      onRunStarted()
+    }
+    sound.intensity = mode === 'run' && run.streak >= 2 ? 1 : 0
   }
   if (mode === 'ending') {
     endingTimer -= realDt

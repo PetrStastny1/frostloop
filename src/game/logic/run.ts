@@ -1,4 +1,5 @@
 import {
+  CATCH_MARGIN,
   FALL_SECONDS,
   ITEM_RADIUS,
   ITEM_VALUE,
@@ -9,7 +10,7 @@ import {
   type ItemKind,
   type LakeConfig,
 } from './config.ts'
-import { distanceToSegment, pointInPolygon, polygonCentroid, segmentIntersection, type Vec } from './geometry.ts'
+import { circleTouchesPolygon, distanceToSegment, pointInPolygon, polygonCentroid, segmentIntersection, type Vec } from './geometry.ts'
 import { createRng } from './rng.ts'
 
 export const STEP = 1 / 60
@@ -18,6 +19,10 @@ const NEAR_MISS_COOLDOWN = 1.2
 const MAX_STEPS_PER_FRAME = 8
 const TWIN_CHANCE = 0.45
 const TWIN_GAP = 100
+const PASS_OVER_COOLDOWN = 1.5
+/** Opening clusters sit just outside the tightest circle, so they never overlap the waiting skater. */
+const OPENING_OFFSET = TURN_RADIUS + 10
+const OPENING_SPACING = 22
 
 export interface SteerInput {
   left: boolean
@@ -28,6 +33,8 @@ export interface Item extends Vec {
   id: number
   kind: ItemKind
   bornAt: number
+  /** Sim time when the skater last skated over it without catching it. */
+  nudgedAt: number
   vx: number
   vy: number
 }
@@ -75,10 +82,13 @@ export type RunEvent =
   | { type: 'wall'; at: Vec }
   | { type: 'spawn'; items: Item[] }
   | { type: 'hazardIn'; hazard: Hazard }
+  | { type: 'passOver'; item: Item }
   | { type: 'end' }
 
 export interface RunState {
   setup: RunSetup
+  /** The clock and the skater wait for the first steering input. */
+  started: boolean
   time: number
   accumulator: number
   ended: boolean
@@ -98,8 +108,8 @@ export interface RunState {
   fishCaught: number
   nextId: number
   spawnCooldown: number
-  /** Centre of the opening cluster, used by the first-run guide ring. */
-  opening: Vec
+  /** Centres of the tightest left and right circles from the start, each holding an opening cluster. */
+  openings: Vec[]
   random: () => number
 }
 
@@ -108,6 +118,7 @@ export function createRun(setup: RunSetup): RunState {
   const { width, height } = setup
   const state: RunState = {
     setup,
+    started: false,
     time: 0,
     accumulator: 0,
     ended: false,
@@ -127,13 +138,20 @@ export function createRun(setup: RunSetup): RunState {
     fishCaught: 0,
     nextId: 1,
     spawnCooldown: 0.8,
-    opening: { x: width / 2 - TURN_RADIUS, y: height - 110 - 230 },
+    openings: [
+      { x: width / 2 - TURN_RADIUS, y: height - 110 },
+      { x: width / 2 + TURN_RADIUS, y: height - 110 },
+    ],
     random,
   }
   state.trail.push({ x: state.skater.x, y: state.skater.y })
   placeCracks(state)
-  // The opening cluster sits right ahead of the skater so the first loop needs no searching.
-  spawnCluster(state, state.opening, 4, 'coin')
+  // Whichever way the first hold turns, the tightest circle closes around a cluster: the first loop always pays.
+  for (const [i, circle] of state.openings.entries()) {
+    const side = i === 0 ? -1 : 1
+    const centre = { x: state.skater.x + side * OPENING_OFFSET, y: circle.y }
+    for (const item of spawnCluster(state, centre, 4, 'coin', OPENING_SPACING)) item.bornAt = -1
+  }
   for (let i = 0; i < setup.lake.fish; i++) spawnFish(state)
   return state
 }
@@ -151,6 +169,10 @@ export function advance(state: RunState, frameSeconds: number, inputAt: (time: n
 
 export function step(state: RunState, input: SteerInput, events: RunEvent[]): void {
   if (state.ended) return
+  if (!state.started) {
+    if (!input.left && !input.right) return
+    state.started = true
+  }
   state.time += STEP
   if (state.time >= state.setup.duration) {
     state.ended = true
@@ -187,6 +209,13 @@ function moveSkater(state: RunState, input: SteerInput, events: RunEvent[]): voi
   if (bounced) events.push({ type: 'wall', at: { x: s.x, y: s.y } })
 
   if (fallen) return
+  for (const item of state.items) {
+    if (state.time - item.nudgedAt < PASS_OVER_COOLDOWN) continue
+    if (Math.hypot(item.x - s.x, item.y - s.y) < SKATER_RADIUS + ITEM_RADIUS[item.kind]) {
+      item.nudgedAt = state.time
+      events.push({ type: 'passOver', item })
+    }
+  }
   const last = state.trail[state.trail.length - 1]
   if (Math.hypot(s.x - last.x, s.y - last.y) < TRAIL_SPACING) return
   const point = { x: s.x, y: s.y }
@@ -214,7 +243,8 @@ function closeLoop(state: RunState, from: Vec, to: Vec, events: RunEvent[]): boo
 
 function resolveLoop(state: RunState, polygon: Vec[], events: RunEvent[]): void {
   const centre = polygonCentroid(polygon)
-  const inside = state.items.filter((item) => pointInPolygon(item, polygon))
+  // An item counts when any part of it is inside, with a small margin for the player's aim.
+  const inside = state.items.filter((item) => circleTouchesPolygon(item, ITEM_RADIUS[item.kind] + CATCH_MARGIN, polygon))
   const crackInside = state.cracks.some((crack) => pointInPolygon(crack, polygon))
   if (crackInside) {
     state.items = state.items.filter((item) => !inside.includes(item))
@@ -339,9 +369,8 @@ function spawnItems(state: RunState, events: RunEvent[]): void {
   if (spawned.length > 0) events.push({ type: 'spawn', items: spawned })
 }
 
-function spawnCluster(state: RunState, centre: Vec, size: number, only: ItemKind | null): Item[] {
+function spawnCluster(state: RunState, centre: Vec, size: number, only: ItemKind | null, spacing = 26): Item[] {
   const spawned: Item[] = []
-  const spacing = 26
   for (let i = 0; i < size; i++) {
     // Sunflower layout keeps clusters round, so one loop can take all of them.
     const angle = i * 2.399963
@@ -355,6 +384,7 @@ function spawnCluster(state: RunState, centre: Vec, size: number, only: ItemKind
       vx: 0,
       vy: 0,
       bornAt: state.time,
+      nudgedAt: -Infinity,
     }
     state.items.push(item)
     spawned.push(item)
@@ -373,6 +403,7 @@ function spawnFish(state: RunState): void {
     vx: Math.cos(angle) * 38,
     vy: Math.sin(angle) * 38,
     bornAt: state.time,
+    nudgedAt: -Infinity,
   })
 }
 
@@ -437,4 +468,43 @@ function findFreeSpot(state: RunState, margin: number, awayFromSkater: number): 
 
 export function itemRadius(item: Item): number {
   return ITEM_RADIUS[item.kind]
+}
+
+/**
+ * Turns the whole lake a quarter turn counter-clockwise when the screen flips between portrait and
+ * landscape mid-run. A rigid turn keeps every cluster, crack and trail shape intact.
+ */
+export function rotateWorld(state: RunState): void {
+  const { width, height } = state.setup
+  const turnPoint = (p: Vec) => {
+    const x = p.y
+    p.y = width - p.x
+    p.x = x
+  }
+  const turnVelocity = (v: { vx: number; vy: number }) => {
+    const vx = v.vy
+    v.vy = -v.vx
+    v.vx = vx
+  }
+  state.setup = { ...state.setup, width: height, height: width }
+  turnPoint(state.skater)
+  state.skater.heading -= Math.PI / 2
+  for (const p of state.trail) turnPoint(p)
+  for (const p of state.openings) turnPoint(p)
+  for (const item of state.items) {
+    turnPoint(item)
+    turnVelocity(item)
+  }
+  for (const hazard of state.hazards) {
+    turnPoint(hazard)
+    turnVelocity(hazard)
+  }
+  for (const crack of state.cracks) {
+    turnPoint(crack)
+    for (const p of crack.shape) {
+      const x = p.y
+      p.y = -p.x
+      p.x = x
+    }
+  }
 }

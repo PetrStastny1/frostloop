@@ -14,8 +14,20 @@ test('completing both pond missions unlocks the mountain lake', () => {
   const outcome = applyRun(defaultProgress(), summary)
   assert.deepEqual(outcome.completed, ['pond-loop5', 'pond-earn40'])
   assert.deepEqual(outcome.unlocked, ['mountain'])
+  assert.equal(outcome.progress.lake, 'mountain', 'the new lake becomes the next destination')
   assert.equal(outcome.progress.coins, 45)
   assert.equal(isLakeUnlocked(outcome.progress, 'fjord'), false)
+})
+
+test('a run without an unlock keeps the chosen lake', () => {
+  const outcome = applyRun(defaultProgress(), { ...summary, coins: 5, bestLoop: 2 })
+  assert.deepEqual(outcome.unlocked, [])
+  assert.equal(outcome.progress.lake, 'pond')
+})
+
+test('steering defaults to two screen halves, one button stays available', () => {
+  assert.equal(defaultProgress().settings.control, 'two-halves')
+  assert.equal(defaultProgress().settings.music, true)
 })
 
 test('missions complete once only', () => {

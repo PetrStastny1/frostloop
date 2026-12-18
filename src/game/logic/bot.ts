@@ -1,4 +1,4 @@
-import { TURN_RADIUS } from './config.ts'
+import { ITEM_VALUE, TURN_RADIUS } from './config.ts'
 import type { Vec } from './geometry.ts'
 import type { RunState, SteerInput } from './run.ts'
 
@@ -17,24 +17,36 @@ export function createBotMemory(): BotMemory {
   return { circling: 0, lastHeading: 0, target: null, retargetAt: 0 }
 }
 
+/** Aims at the middle of the richest group, so the tightest circle takes the whole cluster. */
 function pickTarget(state: RunState): Vec | null {
   let best: Vec | null = null
   let bestScore = -Infinity
   for (const item of state.items) {
+    let worth = 0
     let neighbours = 0
-    for (const other of state.items) if (Math.hypot(other.x - item.x, other.y - item.y) < TURN_RADIUS * 0.9) neighbours++
-    const crackNear = state.cracks.some((c) => Math.hypot(c.x - item.x, c.y - item.y) < TURN_RADIUS * 1.2)
-    const distance = Math.hypot(item.x - state.skater.x, item.y - state.skater.y)
-    const score = neighbours * 40 - distance * 0.25 - (crackNear ? 400 : 0)
+    let sumX = 0
+    let sumY = 0
+    for (const other of state.items) {
+      if (Math.hypot(other.x - item.x, other.y - item.y) >= TURN_RADIUS * 0.9) continue
+      neighbours++
+      worth += ITEM_VALUE[other.kind]
+      sumX += other.x
+      sumY += other.y
+    }
+    const centre = { x: sumX / neighbours, y: sumY / neighbours }
+    const crackNear = state.cracks.some((c) => Math.hypot(c.x - centre.x, c.y - centre.y) < TURN_RADIUS * 1.2)
+    const distance = Math.hypot(centre.x - state.skater.x, centre.y - state.skater.y)
+    const score = (neighbours + worth) * 20 - distance * 0.25 - (crackNear ? 400 : 0)
     if (score > bestScore) {
       bestScore = score
-      best = { x: item.x, y: item.y }
+      best = centre
     }
   }
   return best
 }
 
 export function botInput(state: RunState, memory: BotMemory, scheme: 'one-button' | 'two-halves'): SteerInput {
+  if (!state.started) return { left: true, right: false }
   const s = state.skater
   let delta = s.heading - memory.lastHeading
   memory.lastHeading = s.heading

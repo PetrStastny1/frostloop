@@ -11,7 +11,9 @@ import snowflake from 'lucide-static/icons/snowflake.svg?raw'
 import x from 'lucide-static/icons/x.svg?raw'
 import circle from 'lucide-static/icons/circle.svg?raw'
 import arrowUp from 'lucide-static/icons/arrow-up.svg?raw'
+import music from 'lucide-static/icons/music.svg?raw'
+import volumeX from 'lucide-static/icons/volume-x.svg?raw'
 
 /** Lucide (ISC licence), bundled as inline SVG. */
-export const ICONS = { check, gauge, hand, hourglass, lock, pause, play, ruler, settings, snowflake, x, circle, arrowUp }
+export const ICONS = { check, gauge, hand, hourglass, lock, pause, play, ruler, settings, snowflake, x, circle, arrowUp, music, volumeX }
 export type IconName = keyof typeof ICONS

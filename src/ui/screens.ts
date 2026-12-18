@@ -45,6 +45,7 @@ export interface TitleActions {
   shop: () => void
   lakes: () => void
   settings: () => void
+  toggleMusic: () => void
 }
 
 export function titleScreen(progress: Progress, actions: TitleActions): HTMLElement {
@@ -56,7 +57,16 @@ export function titleScreen(progress: Progress, actions: TitleActions): HTMLElem
       'div',
       { class: 'title-top' },
       el('span', { class: 'pill', 'data-testid': 'title-coins' }, coinDot(), String(progress.coins)),
-      button('icon-btn', [icon('settings')], actions.settings, { 'aria-label': t('settings') }),
+      el(
+        'div',
+        { class: 'row' },
+        button('icon-btn', [icon(progress.settings.music ? 'music' : 'volumeX')], actions.toggleMusic, {
+          'aria-label': t('musicToggle'),
+          'aria-pressed': String(progress.settings.music),
+          'data-testid': 'music-toggle',
+        }),
+        button('icon-btn', [icon('settings')], actions.settings, { 'aria-label': t('settings') }),
+      ),
     ),
     el('div', { class: 'logo' }, el('h1', {}, t('title')), el('p', {}, t('tagline'))),
     el(
@@ -85,6 +95,9 @@ function missionRow(id: MissionId, done: boolean, value: number | null): HTMLEle
   )
 }
 
+/** Blocks the result buttons briefly so taps still landing from the run cannot skip the results. */
+export const RESULTS_TAP_GUARD_MS = 700
+
 export interface ResultActions {
   again: () => void
   shop: () => void
@@ -98,6 +111,9 @@ export function resultsScreen(
   actions: ResultActions,
 ): HTMLElement {
   const lake = LAKES.find((l) => l.id === summary.lake)
+  const nextLake = outcome.unlocked[outcome.unlocked.length - 1]
+  // Short label (lake name with a play icon) so it fits one line on a phone.
+  const againLabel = nextLake ? t(`lake.${nextLake}` as StringKey) : t('again')
   const counter = el('span', { 'data-testid': 'earned' }, '0')
   const panel = el(
     'div',
@@ -123,9 +139,14 @@ export function resultsScreen(
       'div',
       { class: 'row lead' },
       button('btn btn-secondary', [t('upgrades')], actions.shop, { 'data-testid': 'results-shop' }),
-      button('btn btn-primary', [t('again')], actions.again, { 'data-testid': 'again' }),
+      button('btn btn-primary', nextLake ? [icon('play'), againLabel] : [againLabel], actions.again, { 'data-testid': 'again' }),
     ),
   )
+  const guarded = [...panel.querySelectorAll('button')]
+  for (const b of guarded) b.disabled = true
+  setTimeout(() => {
+    for (const b of guarded) b.disabled = false
+  }, RESULTS_TAP_GUARD_MS)
   // Count up so the reward lands with some weight.
   const start = performance.now()
   const duration = Math.min(1200, 300 + summary.coins * 8)
@@ -238,6 +259,15 @@ export function settingsScreen(settings: Settings, change: (next: Settings) => v
         ], (control) => change({ ...settings, control })),
       ),
       el('div', { class: 'setting' }, el('span', {}, t('shake')), shake),
+      el(
+        'div',
+        { class: 'setting' },
+        el('span', {}, t('music')),
+        segmented(settings.music ? 'on' : 'off', [
+          ['on', t('on')],
+          ['off', t('off')],
+        ], (v) => change({ ...settings, music: v === 'on' })),
+      ),
       el(
         'div',
         { class: 'setting' },

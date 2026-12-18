@@ -10,6 +10,8 @@ export interface View {
   dpr: number
   width: number
   height: number
+  /** Draw scale for treasures and the skater; above 1 on small screens. */
+  itemScale: number
 }
 
 interface Palette {
@@ -20,10 +22,125 @@ interface Palette {
   rim: string
 }
 
+// Each lake has its own time of day: teal winter noon, lilac mountain dusk, aurora night.
 const PALETTES: Record<LakeId, Palette> = {
-  pond: { top: '#123a52', bottom: '#0a1f33', pools: ['rgba(90, 200, 255, 0.16)', 'rgba(120, 255, 230, 0.1)'], outside: '#060e18', rim: '#cfeaff' },
-  mountain: { top: '#1d4466', bottom: '#0b2038', pools: ['rgba(150, 190, 255, 0.16)', 'rgba(255, 200, 170, 0.08)'], outside: '#070f1b', rim: '#e3efff' },
-  fjord: { top: '#0d2240', bottom: '#050d1e', pools: ['rgba(110, 255, 200, 0.14)', 'rgba(170, 120, 255, 0.14)'], outside: '#03070f', rim: '#bfe0ff' },
+  pond: { top: '#2a6c86', bottom: '#123f58', pools: ['rgba(170, 255, 240, 0.16)', 'rgba(255, 255, 255, 0.08)'], outside: '#0b2332', rim: '#e8fbff' },
+  mountain: { top: '#4a4b8c', bottom: '#1f1d47', pools: ['rgba(255, 160, 200, 0.14)', 'rgba(170, 190, 255, 0.14)'], outside: '#110e25', rim: '#f2e9ff' },
+  fjord: { top: '#0a1c3a', bottom: '#030814', pools: ['rgba(110, 255, 200, 0.12)', 'rgba(170, 120, 255, 0.12)'], outside: '#02050c', rim: '#9fe8ff' },
+}
+
+/** Shore props painted into the ice edge, so lakes differ at a glance. */
+function paintShore(ctx: CanvasRenderingContext2D, lake: LakeId, width: number, height: number, rand: () => number): void {
+  const edgePoint = (): { x: number; y: number; nx: number; ny: number } => {
+    const side = Math.floor(rand() * 4)
+    const along = rand()
+    if (side === 0) return { x: along * width, y: 0, nx: 0, ny: 1 }
+    if (side === 1) return { x: along * width, y: height, nx: 0, ny: -1 }
+    if (side === 2) return { x: 0, y: along * height, nx: 1, ny: 0 }
+    return { x: width, y: along * height, nx: -1, ny: 0 }
+  }
+  ctx.save()
+  if (lake === 'pond') {
+    // Snow drifts and reed tufts along the banks.
+    for (let i = 0; i < 26; i++) {
+      const p = edgePoint()
+      const r = 14 + rand() * 26
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r)
+      g.addColorStop(0, 'rgba(245, 252, 255, 0.55)')
+      g.addColorStop(1, 'rgba(245, 252, 255, 0)')
+      ctx.fillStyle = g
+      ctx.fillRect(p.x - r, p.y - r, r * 2, r * 2)
+    }
+    ctx.lineCap = 'round'
+    for (let i = 0; i < 18; i++) {
+      const p = edgePoint()
+      for (let blade = 0; blade < 5; blade++) {
+        const lean = (rand() - 0.5) * 0.9
+        const length = 10 + rand() * 16
+        const bx = p.x + (rand() - 0.5) * 10
+        const by = p.y + (rand() - 0.5) * 10
+        ctx.strokeStyle = `rgba(${90 + rand() * 40}, ${80 + rand() * 30}, 50, 0.75)`
+        ctx.lineWidth = 1.4
+        ctx.beginPath()
+        ctx.moveTo(bx, by)
+        ctx.lineTo(bx + (p.nx + lean * p.ny) * length, by + (p.ny + lean * p.nx) * length)
+        ctx.stroke()
+      }
+    }
+  } else if (lake === 'mountain') {
+    // Peaks mirrored in the ice, then snow-capped boulders on the shore.
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < 5; i++) {
+      const x = (i / 5 + rand() * 0.12) * width
+      const w = 120 + rand() * 160
+      const h = 90 + rand() * 150
+      const g = ctx.createLinearGradient(0, 0, 0, h)
+      g.addColorStop(0, 'rgba(255, 190, 220, 0.10)')
+      g.addColorStop(1, 'rgba(255, 190, 220, 0)')
+      ctx.fillStyle = g
+      ctx.beginPath()
+      ctx.moveTo(x - w / 2, 0)
+      ctx.lineTo(x, h)
+      ctx.lineTo(x + w / 2, 0)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.globalCompositeOperation = 'source-over'
+    for (let i = 0; i < 16; i++) {
+      const p = edgePoint()
+      const r = 9 + rand() * 15
+      const cx = p.x + p.nx * r * 0.3
+      const cy = p.y + p.ny * r * 0.3
+      ctx.fillStyle = 'rgba(10, 8, 28, 0.35)'
+      ctx.beginPath()
+      ctx.ellipse(cx + 3, cy + 4, r, r * 0.7, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#5d5a7e'
+      ctx.beginPath()
+      for (let a = 0; a < 7; a++) {
+        const angle = (a / 7) * Math.PI * 2
+        const rr = r * (0.75 + rand() * 0.3)
+        const px = cx + Math.cos(angle) * rr
+        const py = cy + Math.sin(angle) * rr * 0.8
+        if (a === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fill()
+      ctx.fillStyle = 'rgba(245, 240, 255, 0.85)'
+      ctx.beginPath()
+      ctx.ellipse(cx - r * 0.1, cy - r * 0.35, r * 0.6, r * 0.32, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  } else {
+    // Aurora reflected across the ice and a few stars.
+    ctx.globalCompositeOperation = 'lighter'
+    for (const [hue, offset] of [
+      ['110, 255, 190', 0.25],
+      ['170, 120, 255', 0.55],
+      ['110, 255, 210', 0.8],
+    ] as const) {
+      const g = ctx.createLinearGradient(0, 0, width, 0)
+      g.addColorStop(0, `rgba(${hue}, 0)`)
+      g.addColorStop(0.5, `rgba(${hue}, 0.11)`)
+      g.addColorStop(1, `rgba(${hue}, 0)`)
+      ctx.strokeStyle = g
+      ctx.lineWidth = 46 + rand() * 30
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      const y0 = height * offset
+      ctx.moveTo(-20, y0)
+      for (let x = 0; x <= width + 40; x += 40) ctx.lineTo(x, y0 + Math.sin(x / 90 + offset * 9) * 38)
+      ctx.stroke()
+    }
+    for (let i = 0; i < 60; i++) {
+      ctx.fillStyle = `rgba(230, 245, 255, ${0.25 + rand() * 0.45})`
+      ctx.beginPath()
+      ctx.arc(rand() * width, rand() * height, 0.6 + rand() * 1.1, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+  ctx.restore()
 }
 
 export const TRAIL_COLORS = ['#7ee8ff', '#b9a3ff', '#ffd86b'] as const
@@ -95,6 +212,7 @@ function paintIce(lake: LakeId, width: number, height: number, pxScale: number, 
     ctx.quadraticCurveTo(x + Math.cos(a) * len * 0.5 - Math.sin(a) * bend, y + Math.sin(a) * len * 0.5 + Math.cos(a) * bend, x + Math.cos(a) * len, y + Math.sin(a) * len)
     ctx.stroke()
   }
+  paintShore(ctx, lake, width, height, rand)
   // Inner rim: a lit edge and soft shadow so the lake reads as a sheet of ice.
   const rim = 26
   const edges: [number, number, number, number, number, number, number, number][] = [
@@ -168,16 +286,16 @@ export class Scene {
     if (this.scratches) ctx.drawImage(this.scratches, 0, 0, width, height)
 
     for (const crack of run.cracks) drawCrack(ctx, crack, now)
-    if (this.guide && run.loops === 0) drawGuide(ctx, run.opening, now)
-    for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now)
+    if (this.guide && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, centre, now)
+    for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now, view.itemScale)
     drawTrail(ctx, run, now)
     fx.drawWorld(ctx)
-    for (const item of run.items) if (item.kind !== 'fish') drawItem(ctx, item, run.time, now)
+    for (const item of run.items) if (item.kind !== 'fish') drawItem(ctx, item, run.time, now, view.itemScale)
     for (const hazard of run.hazards) drawHazard(ctx, hazard, now)
-    this.drawSkater(ctx, run, now)
+    this.drawSkater(ctx, run, now, view.itemScale)
     for (const f of fx.flyers) {
       const { pos, scale } = fx.flyerPosition(f)
-      drawItemAt(ctx, f.kind, pos.x, pos.y, ITEM_RADIUS[f.kind] * scale, now, 0)
+      drawItemAt(ctx, f.kind, pos.x, pos.y, ITEM_RADIUS[f.kind] * scale * view.itemScale, now, 0)
     }
     fx.drawPopups(ctx)
     ctx.restore()
@@ -206,7 +324,7 @@ export class Scene {
     this.lastSkater = { x: s.x, y: s.y }
   }
 
-  private drawSkater(ctx: CanvasRenderingContext2D, run: RunState, now: number): void {
+  private drawSkater(ctx: CanvasRenderingContext2D, run: RunState, now: number, size: number): void {
     const s = run.skater
     const fallen = run.time < s.fallenUntil
     this.scarf.unshift({ x: s.x, y: s.y })
@@ -217,14 +335,14 @@ export class Scene {
     // Soft shadow.
     ctx.fillStyle = 'rgba(0, 6, 14, 0.35)'
     ctx.beginPath()
-    ctx.ellipse(3, 5, 15, 11, 0, 0, Math.PI * 2)
+    ctx.ellipse(3, 5, 15 * size, 11 * size, 0, 0, Math.PI * 2)
     ctx.fill()
     const spin = fallen ? (s.fallenUntil - run.time) * 9 : 0
     if (fallen && Math.floor(now * 12) % 2 === 0) ctx.globalAlpha = 0.6
     ctx.rotate(s.heading + Math.PI / 2 + spin)
     const lean = s.turning * 0.18
     ctx.transform(1, 0, lean, 1, 0, 0)
-    ctx.scale(1.35, 1.35)
+    ctx.scale(1.35 * size, 1.35 * size)
 
     // Blades.
     ctx.strokeStyle = '#dfe9f3'
@@ -381,12 +499,15 @@ function drawTrail(ctx: CanvasRenderingContext2D, run: RunState, now: number): v
   ctx.restore()
 }
 
-function drawItem(ctx: CanvasRenderingContext2D, item: Item, simTime: number, now: number): void {
+function drawItem(ctx: CanvasRenderingContext2D, item: Item, simTime: number, now: number, size: number): void {
   const stagger = (item.id % 9) * 0.035
   const age = Math.max(0, simTime - item.bornAt - stagger)
   const appear = age >= 0.35 ? 1 : Math.max(0, easeOutBack(age / 0.35))
   if (appear <= 0) return
-  drawItemAt(ctx, item.kind, item.x, item.y, ITEM_RADIUS[item.kind] * appear, now, item.id)
+  // Skated over without a loop: a short shake says "not like this".
+  const since = simTime - item.nudgedAt
+  const wobble = since < 0.45 ? Math.sin(since * 60) * 4 * (1 - since / 0.45) : 0
+  drawItemAt(ctx, item.kind, item.x + wobble, item.y, ITEM_RADIUS[item.kind] * appear * size, now, item.id)
 }
 
 export function drawItemAt(ctx: CanvasRenderingContext2D, kind: Item['kind'], x: number, y: number, r: number, now: number, seed: number): void {
@@ -493,7 +614,7 @@ function drawGem(ctx: CanvasRenderingContext2D, x: number, y: number, r: number,
   ctx.restore()
 }
 
-function drawFish(ctx: CanvasRenderingContext2D, item: Item, now: number): void {
+function drawFish(ctx: CanvasRenderingContext2D, item: Item, now: number, size: number): void {
   const heading = Math.atan2(item.vy, item.vx)
   // Under the ice: a soft halo first, then the body slightly faded.
   ctx.save()
@@ -504,7 +625,7 @@ function drawFish(ctx: CanvasRenderingContext2D, item: Item, now: number): void 
   ctx.fillStyle = halo
   ctx.fillRect(item.x - 38, item.y - 38, 76, 76)
   ctx.restore()
-  drawFishBody(ctx, item.x, item.y, ITEM_RADIUS.fish, now, heading, 0.85)
+  drawFishBody(ctx, item.x, item.y, ITEM_RADIUS.fish * size, now, heading, 0.85)
 }
 
 function drawFishBody(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, now: number, heading: number, alpha: number): void {

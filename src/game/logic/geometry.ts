@@ -57,3 +57,12 @@ export function polygonCentroid(polygon: readonly Vec[]): Vec {
   }
   return { x: x / polygon.length, y: y / polygon.length }
 }
+
+/** True when a circle overlaps the polygon: its centre is inside or the outline passes within its radius. */
+export function circleTouchesPolygon(centre: Vec, radius: number, polygon: readonly Vec[]): boolean {
+  if (pointInPolygon(centre, polygon)) return true
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    if (distanceToSegment(centre, polygon[j], polygon[i]) < radius) return true
+  }
+  return false
+}

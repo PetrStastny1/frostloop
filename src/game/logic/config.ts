@@ -12,6 +12,8 @@ export const WORLD_LONG_MAX = 960
 export const SKATER_RADIUS = 12
 export const TURN_RADIUS = 52
 export const TRAIL_SPACING = 7
+/** Extra reach beyond an item's own radius when deciding whether a loop caught it. */
+export const CATCH_MARGIN = 8
 export const FALL_SECONDS = 1.5
 export const FIRST_RUN_SECONDS = 30
 
@@ -74,10 +76,10 @@ export const LAKES: readonly LakeConfig[] = [
   },
   {
     id: 'fjord',
-    itemTarget: 16,
-    clusterSize: [5, 9],
+    itemTarget: 18,
+    clusterSize: [6, 11],
     gemChance: 0.25,
-    fish: 3,
+    fish: 4,
     cracks: 4,
     hazards: [
       { kind: 'snowball', radius: 16, speed: 70, appearsAt: 3 },

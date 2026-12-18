@@ -1,9 +1,27 @@
 /** Synthesised sound, so the prototype ships with no audio files. */
+const BEAT = 60 / 84
+/** Am9, Fmaj7, C(add9), G6 as MIDI notes: bass root first, then the chord tones the arpeggio walks. */
+const PROGRESSION = [
+  [45, 64, 67, 71, 72, 76],
+  [41, 64, 65, 69, 72, 76],
+  [48, 62, 64, 67, 72, 74],
+  [43, 62, 64, 67, 71, 74],
+] as const
+const ARP_ORDER = [1, 3, 2, 4, 3, 5, 4, 2]
+
+const midi = (note: number) => 440 * 2 ** ((note - 69) / 12)
+
 export class Sound {
   enabled = true
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
   private scrape: { gain: GainNode; filter: BiquadFilterNode } | null = null
+  private musicBus: GainNode | null = null
+  private musicOn = true
+  private nextEighth = 0
+  private eighth = 0
+  /** 0 calm, 1 adds a high sparkle layer while a loop streak is running. */
+  intensity = 0
 
   /** Must be called from a user gesture. */
   unlock(): void {
@@ -17,6 +35,72 @@ export class Sound {
     const comp = this.ctx.createDynamicsCompressor()
     this.master.connect(comp).connect(this.ctx.destination)
     this.startScrape()
+    this.musicBus = this.ctx.createGain()
+    this.musicBus.gain.value = this.musicOn ? 1 : 0
+    const warmth = this.ctx.createBiquadFilter()
+    warmth.type = 'lowpass'
+    warmth.frequency.value = 3200
+    this.musicBus.connect(warmth).connect(this.master)
+    this.nextEighth = this.ctx.currentTime + 0.1
+    // Look-ahead scheduling keeps the beat steady even when frames stutter.
+    setInterval(() => this.scheduleMusic(), 60)
+  }
+
+  get music(): boolean {
+    return this.musicOn
+  }
+
+  set music(on: boolean) {
+    this.musicOn = on
+    if (this.ctx && this.musicBus) this.musicBus.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.15)
+  }
+
+  /** Silences everything while the page is hidden; portals require it. */
+  suspend(): void {
+    void this.ctx?.suspend()
+  }
+
+  resume(): void {
+    void this.ctx?.resume()
+  }
+
+  private scheduleMusic(): void {
+    const ctx = this.ctx
+    if (!ctx || ctx.state !== 'running') return
+    if (this.nextEighth < ctx.currentTime) this.nextEighth = ctx.currentTime + 0.05
+    while (this.nextEighth < ctx.currentTime + 0.3) {
+      if (this.musicOn) this.playEighth(this.eighth, this.nextEighth)
+      this.eighth += 1
+      this.nextEighth += BEAT / 2
+    }
+  }
+
+  private playEighth(index: number, at: number): void {
+    const bar = Math.floor(index / 8) % PROGRESSION.length
+    const chord = PROGRESSION[bar]
+    const inBar = index % 8
+    if (inBar === 0) {
+      for (const note of chord.slice(1, 4)) this.musicNote(midi(note), at, BEAT * 4, 0.018, 'triangle', 0.6)
+      this.musicNote(midi(chord[0]), at, BEAT * 1.8, 0.09, 'sine', 0.02)
+    }
+    if (inBar === 4) this.musicNote(midi(chord[0]), at, BEAT * 1.6, 0.06, 'sine', 0.02)
+    this.musicNote(midi(chord[ARP_ORDER[inBar]] + 12), at, BEAT * 0.9, inBar % 2 === 0 ? 0.03 : 0.02, 'sine', 0.005)
+    if (this.intensity > 0) this.musicNote(midi(chord[ARP_ORDER[(inBar + 3) % 8]] + 24), at + BEAT / 4, BEAT * 0.5, 0.012, 'triangle', 0.005)
+  }
+
+  private musicNote(freq: number, start: number, length: number, volume: number, type: OscillatorType, attack: number): void {
+    const ctx = this.ctx
+    if (!ctx || !this.musicBus) return
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = type
+    osc.frequency.value = freq
+    gain.gain.setValueAtTime(0, start)
+    gain.gain.linearRampToValueAtTime(volume, start + attack)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
+    osc.connect(gain).connect(this.musicBus)
+    osc.start(start)
+    osc.stop(start + length + 0.05)
   }
 
   private startScrape(): void {

@@ -25,6 +25,7 @@ interface Ring {
   max: number
   color: string
   width: number
+  dashed: boolean
 }
 
 interface Flash {
@@ -139,8 +140,8 @@ export class Fx {
     })
   }
 
-  ring(at: Vec, from: number, to: number, color: string, max = 0.45, width = 3): void {
-    this.rings.push({ x: at.x, y: at.y, from, to, life: max, max, color, width })
+  ring(at: Vec, from: number, to: number, color: string, max = 0.45, width = 3, dashed = false): void {
+    this.rings.push({ x: at.x, y: at.y, from, to, life: max, max, color, width, dashed })
   }
 
   flash(polygon: Vec[], tone: Flash['tone'], max = 0.5): void {
@@ -273,10 +274,12 @@ export class Fx {
       ctx.strokeStyle = r.color
       ctx.globalAlpha = 1 - k
       ctx.lineWidth = r.width * (1 - k * 0.6)
+      ctx.setLineDash(r.dashed ? [6, 7] : [])
       ctx.beginPath()
       ctx.arc(r.x, r.y, radius, 0, Math.PI * 2)
       ctx.stroke()
     }
+    ctx.setLineDash([])
     ctx.globalAlpha = 1
     for (const s of this.shards) {
       const k = s.life / s.max
