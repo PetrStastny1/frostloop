@@ -200,7 +200,7 @@ function drawFollowTarget(ctx: CanvasRenderingContext2D, p: Projection, target: 
 const CUE_START = 22
 const CUE_GAP = 15
 /** The cue stops short of the finger (which covers its end) and never runs longer than this. */
-const CUE_MAX = 120
+const CUE_MAX = 150
 
 /**
  * Hold-to-steer cue: a short dotted line on the ice from the skater toward the finger, ending in a chevron.
@@ -226,7 +226,7 @@ function drawSteerCue(ctx: CanvasRenderingContext2D, p: Projection, run: RunStat
     const at = p.toScreen(s.x + ux * d, s.y + uy * d, 1)
     ctx.globalAlpha = 0.9 * fade
     ctx.beginPath()
-    ctx.arc(at.x, at.y, Math.max(2, 3 * at.scale), 0, Math.PI * 2)
+    ctx.arc(at.x, at.y, Math.max(2.2, 3.4 * at.scale), 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
   }
