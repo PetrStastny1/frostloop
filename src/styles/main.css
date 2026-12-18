@@ -1,6 +1,6 @@
 /* Polar Night (docs/design/STYLE.md, approved direction 1). Tokens first, then layout and screens. */
 :root {
-  --bg: #02060d;
+  --bg: #12304f;
   --ink: #eaf4ff;
   --ink-2: #9fb6cc;
   --ink-3: #6f87a0;
@@ -217,10 +217,13 @@ input:focus-visible {
   height: 20px;
 }
 
+/* Top edge under the HUD, out of the thumb's reach at the bottom of a phone (it takes the hint's place once the hint goes). */
 .mission-chip {
-  left: calc(18px + var(--safe-left));
-  bottom: calc(18px + var(--safe-bottom));
-  max-width: calc(100% - 36px);
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(64px + 6px + var(--safe-top));
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
   min-height: 38px;
   font-size: 14px;
   font-weight: 600;
@@ -249,14 +252,22 @@ input:focus-visible {
 
 /* ---------- Start hints ---------- */
 
+/* Small and at the top edge, under the HUD: the first loop happens low on the lake, so nothing it needs is covered. */
 #hint {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: calc(64px + 6px + var(--safe-top));
   pointer-events: none;
   display: flex;
-  align-items: flex-end;
   justify-content: center;
-  padding-bottom: calc(96px + var(--safe-bottom));
+}
+
+@media (min-width: 700px) {
+  #hint,
+  .mission-chip {
+    top: calc(70px + 6px + var(--safe-top));
+  }
 }
 
 #hint:empty {
@@ -267,31 +278,28 @@ input:focus-visible {
 .key-hint {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 22px;
+  gap: 8px;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: var(--glass);
+  /* No live blur over the moving ice (see the run HUD). */
+  background: rgba(8, 20, 36, 0.78);
   border: 1px solid var(--line-strong);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   font-weight: 700;
-  font-size: 18px;
+  font-size: 15px;
   animation: breathe 1.6s ease-in-out infinite;
 }
 
 .hold-hint .icon svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
 .hold-hint {
-  /* Mid-lake, clear of the opening coins the player is asked to reach. */
-  align-self: center;
-  margin: 0 16px;
+  margin: 0 12px;
 }
 
 .hold-hint.stacked {
-  border-radius: 22px;
+  border-radius: 16px;
   text-align: left;
 }
 
@@ -302,7 +310,7 @@ input:focus-visible {
 }
 
 .hold-hint.stacked small {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
   color: var(--ink-2);
 }
@@ -343,7 +351,7 @@ input:focus-visible {
 }
 
 .halves {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -418,7 +426,7 @@ input:focus-visible {
   display: grid;
   grid-template-rows: auto 1fr auto;
   padding: calc(14px + var(--safe-top)) calc(16px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(16px + var(--safe-left));
-  background: linear-gradient(180deg, rgba(2, 6, 13, 0.6), rgba(2, 6, 13, 0) 34%, rgba(2, 6, 13, 0) 52%, rgba(2, 6, 13, 0.9));
+  background: linear-gradient(180deg, rgba(4, 12, 24, 0.45), rgba(4, 12, 24, 0) 34%, rgba(4, 12, 24, 0) 52%, rgba(4, 12, 24, 0.78));
 }
 
 .title-top {
@@ -1373,4 +1381,81 @@ input[type='range'] {
   .results .reward:nth-of-type(n + 3) {
     display: none;
   }
+}
+
+/* ---------- Lake stars and blade trails ---------- */
+
+.stars {
+  display: inline-flex;
+  gap: 2px;
+  color: rgba(190, 225, 255, 0.28);
+}
+
+.stars .icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.stars .on {
+  color: var(--gold);
+}
+
+.stars .on svg {
+  fill: currentColor;
+}
+
+.star-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 10px;
+  border-radius: var(--radius-s);
+  background: rgba(190, 225, 255, 0.05);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.star-line i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--k));
+  background: linear-gradient(90deg, var(--ice), var(--gold));
+}
+
+.star-won {
+  color: var(--gold-1);
+}
+
+.trail-swatch {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(8, 20, 36, 1) 0 44%, transparent 45%),
+    conic-gradient(var(--t0) 0 33%, var(--t1) 0 66%, var(--t2) 0);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--t0) 45%, transparent);
+}
+
+/* Title: the attract run moves behind the menu every frame, so live blur there was the title's main cost on slow
+   CPUs (24–34 fps at 4× throttle). Solid glass instead, as in the run HUD. */
+.title-screen .pill,
+.title-screen .btn-secondary,
+.title-screen .tile,
+.title-screen .icon-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(8, 20, 36, 0.8);
+}
+
+/* The twilight ice is lighter than the old night: small text over it gets a soft dark halo. */
+.logo p,
+.title-screen .progress-line,
+.title-screen .note {
+  text-shadow: 0 1px 3px rgba(2, 10, 22, 0.85), 0 0 12px rgba(2, 10, 22, 0.6);
 }

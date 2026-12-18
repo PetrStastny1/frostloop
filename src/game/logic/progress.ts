@@ -1,11 +1,17 @@
 import {
   ALL_RELICS,
   FIRST_RUN_SECONDS,
+  FOLLOW_ASSIST_BY_RUN,
+  TUTORIAL_RUNS,
   LAKES,
   MISSIONS,
   MISSIONS_TO_UNLOCK,
   OUTFITS,
   RELICS,
+  SCORED_RUNS,
+  STARS_TO_UNLOCK,
+  TRAILS,
+  starsFor,
   lakeById,
   lakeMissions,
   missionById,
@@ -14,6 +20,7 @@ import {
   type ItemKind,
   type LakeId,
   type OutfitId,
+  type TrailId,
   type UpgradeId,
 } from './config.ts'
 import { dailyReward, previousDay, twistedLake, type DailyChallenge } from './daily.ts'
@@ -40,7 +47,7 @@ export interface DailyRecord {
 }
 
 export interface Progress {
-  version: 3
+  version: 4
   coins: number
   upgrades: Record<UpgradeId, number>
   missions: string[]
@@ -48,9 +55,13 @@ export interface Progress {
   runsPlayed: number
   bestRun: number
   bestByLake: Partial<Record<LakeId, number>>
+  /** The best runs on each lake, highest first, at most SCORED_RUNS: their sum is the lake score. */
+  topRuns: Partial<Record<LakeId, number[]>>
   relics: string[]
   outfit: OutfitId
   outfits: OutfitId[]
+  trail: TrailId
+  trails: TrailId[]
   daily: DailyRecord
   settings: Settings
 }
@@ -72,7 +83,7 @@ export interface RunSummary {
 
 export function defaultProgress(): Progress {
   return {
-    version: 3,
+    version: 4,
     coins: 0,
     upgrades: { blade: 0, speed: 0, stamina: 0 },
     missions: [],
@@ -80,9 +91,12 @@ export function defaultProgress(): Progress {
     runsPlayed: 0,
     bestRun: 0,
     bestByLake: {},
+    topRuns: {},
     relics: [],
     outfit: 'classic',
     outfits: ['classic'],
+    trail: 'frost',
+    trails: ['frost'],
     daily: { day: null, best: 0, lastDone: null, streak: 0 },
     settings: { control: 'follow', shake: 1, sound: true, music: true, reduceFlash: false },
   }
@@ -92,9 +106,25 @@ export function completedOn(progress: Progress, lake: LakeId): number {
   return lakeMissions(lake).filter((m) => progress.missions.includes(m.id)).length
 }
 
+/** Lake score: the coins of the best runs on the lake added up. One great run is not enough, nor are many poor ones. */
+export function lakeScore(progress: Progress, lake: LakeId): number {
+  return (progress.topRuns[lake] ?? []).reduce((sum, coins) => sum + coins, 0)
+}
+
+/** Stars (0–3) earned on a lake by its score. */
+export function lakeStars(progress: Progress, lake: LakeId): number {
+  return starsFor(lakeById(lake), lakeScore(progress, lake))
+}
+
+/** The best runs on a lake after one more run of `coins`. */
+export function withTopRun(runs: readonly number[], coins: number): number[] {
+  return [...runs, coins].sort((a, b) => b - a).slice(0, SCORED_RUNS)
+}
+
+/** A lake opens with two missions and two stars on the lake before it. */
 export function isLakeUnlocked(progress: Progress, id: LakeId): boolean {
   const unlockedBy = lakeById(id).unlockedBy
-  return unlockedBy === null || completedOn(progress, unlockedBy) >= MISSIONS_TO_UNLOCK
+  return unlockedBy === null || (completedOn(progress, unlockedBy) >= MISSIONS_TO_UNLOCK && lakeStars(progress, unlockedBy) >= STARS_TO_UNLOCK)
 }
 
 export function unlockedLakes(progress: Progress): LakeId[] {
@@ -142,6 +172,13 @@ export function buyOutfit(progress: Progress, id: OutfitId): Progress | null {
   return { ...progress, coins: progress.coins - cost, outfits: [...progress.outfits, id], outfit: id }
 }
 
+export function buyTrail(progress: Progress, id: TrailId): Progress | null {
+  if (progress.trails.includes(id)) return { ...progress, trail: id }
+  const trail = TRAILS.find((x) => x.id === id)
+  if (!trail || progress.coins < trail.cost) return null
+  return { ...progress, coins: progress.coins - trail.cost, trails: [...progress.trails, id], trail: id }
+}
+
 /** Outfits earned by missions or the album are granted as soon as they are earned. */
 function grantEarnedOutfits(progress: Progress): { progress: Progress; granted: OutfitId[] } {
   const granted = OUTFITS.filter((o) => !('coins' in o.unlock) && !progress.outfits.includes(o.id) && outfitAvailable(progress, o.id)).map((o) => o.id)
@@ -150,6 +187,11 @@ function grantEarnedOutfits(progress: Progress): { progress: Progress; granted: 
 
 export function nextRelic(progress: Progress, lake: LakeId): string | null {
   return RELICS[lake].find((r) => !progress.relics.includes(r)) ?? null
+}
+
+/** Orbit help for follow steering after `runsPlayed` runs (1 = the skater circles a still finger, 0 = none). */
+export function followAssist(runsPlayed: number): number {
+  return FOLLOW_ASSIST_BY_RUN[runsPlayed] ?? 0
 }
 
 export function runSetupFor(progress: Progress, width: number, height: number, seed: number, daily: DailyChallenge | null = null): RunSetup {
@@ -177,6 +219,8 @@ export function runSetupFor(progress: Progress, width: number, height: number, s
     speed,
     seed,
     relic: progress.runsPlayed < 2 ? null : nextRelic(progress, progress.lake),
+    assist: followAssist(progress.runsPlayed),
+    tutorial: progress.runsPlayed < TUTORIAL_RUNS,
   }
 }
 
@@ -224,6 +268,9 @@ export interface RunOutcome {
   bonus: number
   personalBest: boolean
   dailyDone: boolean
+  /** Stars on the lake before and after the run (both 0 for the daily). */
+  starsBefore: number
+  starsAfter: number
 }
 
 export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
@@ -260,6 +307,7 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
     runsPlayed: progress.runsPlayed + 1,
     bestRun: Math.max(progress.bestRun, summary.coins),
     bestByLake: summary.daily ? progress.bestByLake : { ...progress.bestByLake, [summary.lake]: Math.max(previousBest, summary.coins) },
+    topRuns: summary.daily ? progress.topRuns : { ...progress.topRuns, [summary.lake]: withTopRun(progress.topRuns[summary.lake] ?? [], summary.coins) },
     relics: [...progress.relics, ...newRelics],
     daily,
   }
@@ -276,6 +324,8 @@ export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
     bonus: missionBonus + dailyBonus,
     personalBest,
     dailyDone,
+    starsBefore: summary.daily ? 0 : lakeStars(progress, summary.lake),
+    starsAfter: summary.daily ? 0 : lakeStars(withOutfits, summary.lake),
   }
 }
 
@@ -290,29 +340,41 @@ const LEGACY_MISSIONS: Record<string, string> = {
   'mountain-loop8': 'mountain-bestLoop8',
   'fjord-loop10': 'fjord-bestLoop10',
   // Version 2 coin targets, raised in version 3 for follow steering: a mission already done stays done.
-  'pond-runCoins70': 'pond-runCoins85',
-  'mountain-runCoins130': 'mountain-runCoins160',
-  'forest-runCoins190': 'forest-runCoins230',
-  'fjord-runCoins240': 'fjord-runCoins300',
-  'glacier-runCoins270': 'glacier-runCoins330',
-  'canal-runCoins290': 'canal-runCoins380',
-  'aurora-runCoins310': 'aurora-runCoins400',
-  'crater-runCoins380': 'crater-runCoins480',
+  // Coin missions ended in version 4 (coins now earn the lake's stars); the best run per lake carries them over.
+  // Forest's and the canal's loop missions got easier: done stays done.
+  'forest-loops9': 'forest-loops7',
+  'canal-loops11': 'canal-loops9',
+}
+
+/** Saved best runs, checked; saves before version 4 start the lake score from the best run on each lake. */
+function migrateTopRuns(saved: { topRuns?: Partial<Record<LakeId, unknown>>; bestByLake?: Partial<Record<LakeId, number>> }): Progress['topRuns'] {
+  const result: Progress['topRuns'] = {}
+  for (const lake of LAKES) {
+    const runs = saved.topRuns?.[lake.id]
+    const list = Array.isArray(runs) ? runs : saved.bestByLake?.[lake.id] !== undefined ? [saved.bestByLake[lake.id]] : []
+    const clean = list.map((n) => Math.max(0, Math.floor(Number(n) || 0))).filter((n) => n > 0)
+    if (clean.length) result[lake.id] = clean.sort((a, b) => b - a).slice(0, SCORED_RUNS)
+  }
+  return result
 }
 
 const CONTROL_SCHEMES: readonly ControlScheme[] = ['follow', 'joystick', 'two-halves', 'one-button']
 
 /**
- * Old saves keep coins, upgrade levels, missions and settings. Before version 3 two halves was the default
+ * Old saves keep coins, upgrade levels, missions, best runs, outfits and settings. Version 4 opens lakes by
+ * missions and stars and drops the coin missions, so lakes re-open under the new rule (no build with an older
+ * save format was released). Before version 3 two halves was the default
  * and saves cannot tell it from a deliberate pick, so it becomes follow steering; one button was always a choice.
  */
 export function migrate(raw: unknown): Progress {
   const base = defaultProgress()
   if (typeof raw !== 'object' || raw === null) return base
   const saved = raw as Partial<Omit<Progress, 'version'>> & { version?: number }
-  if (saved.version !== 1 && saved.version !== 2 && saved.version !== 3) return base
+  if (saved.version !== 1 && saved.version !== 2 && saved.version !== 3 && saved.version !== 4) return base
   const settings = { ...base.settings, ...saved.settings }
   if (!CONTROL_SCHEMES.includes(settings.control) || (saved.version < 3 && settings.control === 'two-halves')) settings.control = 'follow'
+  // Version 4: the floating stick became the default drag steering ('follow' on touch); 'joystick' now means the finger itself.
+  if (saved.version < 4 && settings.control === 'joystick') settings.control = 'follow'
   const levels = { ...base.upgrades, ...saved.upgrades }
   for (const id of ['blade', 'speed', 'stamina'] as const) {
     const max = upgradeById(id).costs.length
@@ -322,7 +384,7 @@ export function migrate(raw: unknown): Progress {
   const progress: Progress = {
     ...base,
     ...saved,
-    version: 3,
+    version: 4,
     coins: Math.max(0, Math.floor(Number(saved.coins) || 0)),
     upgrades: levels,
     missions: Array.isArray(saved.missions)
@@ -330,13 +392,17 @@ export function migrate(raw: unknown): Progress {
       : [],
     lake: knownLake ? (saved.lake as LakeId) : 'pond',
     bestByLake: saved.bestByLake ?? {},
+    topRuns: migrateTopRuns(saved),
     relics: Array.isArray(saved.relics) ? saved.relics.filter((r) => ALL_RELICS.includes(r)) : [],
     outfits: Array.isArray(saved.outfits) && saved.outfits.length ? saved.outfits.filter((o) => OUTFITS.some((x) => x.id === o)) : ['classic'],
     outfit: OUTFITS.some((x) => x.id === saved.outfit) ? (saved.outfit as OutfitId) : 'classic',
+    trails: ['frost', ...(Array.isArray(saved.trails) ? saved.trails.filter((x) => x !== 'frost' && TRAILS.some((y) => y.id === x)) : [])],
+    trail: TRAILS.some((x) => x.id === saved.trail) ? (saved.trail as TrailId) : 'frost',
     daily: { ...base.daily, ...saved.daily },
     settings,
   }
   if (!progress.outfits.includes(progress.outfit)) progress.outfit = 'classic'
+  if (!progress.trails.includes(progress.trail)) progress.trail = 'frost'
   if (!isLakeUnlocked(progress, progress.lake)) progress.lake = 'pond'
   return progress
 }

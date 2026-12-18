@@ -1,14 +1,16 @@
 import '../styles/main.css'
 import { Sound } from '../game/feedback/audio.ts'
-import { botFollowInput, botInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
-import { TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, type LakeId, type OutfitId, type UpgradeId } from '../game/logic/config.ts'
+import { botInput, botTraceInput, createBotMemory, type BotMemory } from '../game/logic/bot.ts'
+import { TURN_RADIUS, WORLD_LONG_MAX, WORLD_SHORT, lakeMissions, outfitById, trailById, type LakeId, type OutfitId, type TrailId, type UpgradeId } from '../game/logic/config.ts'
 import { dailyChallenge, dayKey, type DailyChallenge } from '../game/logic/daily.ts'
 import {
   applyRun,
   buyOutfit,
+  buyTrail,
   buyUpgrade,
   completedOn,
   doubleRunCoins,
+  followAssist,
   missionValue,
   runSetupFor,
   summarize,
@@ -36,6 +38,7 @@ import {
   shopScreen,
   steerHint,
   titleScreen,
+  type ShopTab,
 } from '../ui/screens.ts'
 
 type Mode = 'title' | 'run' | 'paused' | 'ending' | 'results'
@@ -63,6 +66,8 @@ const fx = new Fx()
 const scene = new Scene(document.querySelector<HTMLElement>('#ice-layer')!)
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
+/** Canvas pixels per CSS px on the title (the attract run behind the menu), whatever the screen's DPR. */
+const TITLE_RESOLUTION = 0.75
 /** Render resolution factors, stepped down by adaptResolution(). */
 const RESOLUTION_STEPS = [1, 0.8, 0.65, 0.5]
 let resolutionStep = 0
@@ -135,7 +140,8 @@ function adaptResolution(realDt: number): void {
 }
 
 function fitView(state: RunState): View {
-  const dpr = Math.min(2, devicePixelRatio || 1) * RESOLUTION_STEPS[resolutionStep]
+  // The title's attract run is a soft backdrop under the menu and a dark gradient: it is drawn at reduced resolution.
+  const dpr = mode === 'title' ? TITLE_RESOLUTION * RESOLUTION_STEPS[resolutionStep] : Math.min(2, devicePixelRatio || 1) * RESOLUTION_STEPS[resolutionStep]
   const top = mode === 'title' ? 0 : hudTopInset()
   const availW = mode === 'title' ? innerWidth : innerWidth - 20
   const availH = mode === 'title' ? innerHeight : innerHeight - top - 10
@@ -231,7 +237,7 @@ function goTitle(): void {
   )
 }
 
-function openShop(tab: 'upgrades' | 'skater', back: () => void): void {
+function openShop(tab: ShopTab, back: () => void): void {
   show(
     shopScreen(progress, tab, {
       buy: (id: UpgradeId) => {
@@ -245,6 +251,14 @@ function openShop(tab: 'upgrades' | 'skater', back: () => void): void {
         const next = buyOutfit(progress, id)
         if (!next) return
         if (!progress.outfits.includes(id)) sound.buy()
+        else sound.tap()
+        persist(next)
+        openShop(tab, back)
+      },
+      trail: (id: TrailId) => {
+        const next = buyTrail(progress, id)
+        if (!next) return
+        if (!progress.trails.includes(id)) sound.buy()
         else sound.tap()
         persist(next)
         openShop(tab, back)
@@ -310,14 +324,22 @@ function startRun(challenge: DailyChallenge | null): void {
   fx.particles = []
   runLoopSeen = false
   wasStarted = false
-  keepHintUntilLoop = progress.runsPlayed < 2
+  // The first runs keep the hint until a loop closes, also while the orbit help fades out.
+  keepHintUntilLoop = progress.runsPlayed < FADE_HINT_RUNS
   show(null)
   buildHud()
   // The skater waits for the first input, so the hint shows at every start.
   hint.hidden = false
-  hint.replaceChildren(steerHint(progress.settings.control, usesKeyboard()))
+  hint.replaceChildren(currentHint(usesKeyboard()))
   mouseSteers = false
   releaseAll()
+}
+
+/** Runs that keep the steering hint until the first loop: the tutorial runs and the runs where the orbit help fades. */
+const FADE_HINT_RUNS = 4
+
+function currentHint(keyboard: boolean): HTMLElement {
+  return steerHint(progress.settings.control, keyboard, !daily && followAssist(progress.runsPlayed) < 1)
 }
 
 /** Between runs a midgame ad may play (Full Launch only, CrazyGames caps how often). */
@@ -448,17 +470,19 @@ function updateHud(): void {
   hudTimerBar.style.transform = `scaleX(${(left / run.setup.duration).toFixed(3)})`
   hudTimer.classList.toggle('low', left < 5)
   setText(hudStreak, run.streak >= 2 ? `· ×${run.streak}` : '')
-  hudStreak.style.color = trailColor(run.streak)
+  hudStreak.style.color = trailColor(run.streak, trailById(progress.trail).colors)
   setText(hudCoinValue, formatNumber(shownCoins))
   if (hudFrame++ % 6 !== 0) return
   if (daily) {
+    chip.node.hidden = hint.childElementCount > 0
     chip.update(t('dailyTarget', { n: daily.target }), `${formatNumber(Math.min(run.coins, daily.target))}/${formatNumber(daily.target)}`, run.coins >= daily.target)
     return
   }
-  // The first mission still open on this lake, with live progress from this run.
+  // The first mission still open on this lake, with live progress from this run. It shares the top edge with the
+  // steering hint and waits until the hint has gone.
   const summary = summarize(run)
   const open = lakeMissions(run.setup.lake.id).find((m) => !progress.missions.includes(m.id))
-  if (!open) {
+  if (!open || hint.childElementCount > 0) {
     chip.node.hidden = true
     return
   }
@@ -525,7 +549,7 @@ function react(events: RunEvent[]): void {
         if (playing) vibrate([40, 40, 40])
         break
       case 'trailBreak':
-        fx.shatter(e.trail, trailColor(run.streak))
+        fx.shatter(e.trail, trailColor(run.streak, trailById(progress.trail).colors))
         fx.burst(e.at, 10, '#e8f6ff', 140, 'snow', 2)
         fx.addTrauma(0.22)
         sound.shatter()
@@ -583,6 +607,8 @@ function react(events: RunEvent[]): void {
 
 // ---------- Input ----------
 
+/** Finger steering on touch: CSS px between the fingertip and the point the skater steers to. */
+const TOUCH_LIFT = 40
 /** Joystick thumb travel (CSS px) below which the stick counts as centred. */
 const STICK_DEAD_ZONE = 12
 /** Joystick base radius in CSS px; the knob stops at its rim. */
@@ -614,18 +640,24 @@ function setSteer(): void {
   }
   const next: SteerInput = { left, right }
   const finger = steeringPointer()
+  const stickDrag = (f: SteerPointer) => {
+    next.press = true
+    if (Math.hypot(f.x - f.startX, f.y - f.startY) >= STICK_DEAD_ZONE) next.aim = Math.atan2(f.y - f.startY, f.x - f.startX)
+  }
   if (scheme === 'follow') {
+    // Default. Touch: drag anywhere and the skater turns the way the thumb drags, so the thumb never sits on
+    // the skater or the treasure. Mouse: the skater follows the cursor after a click (as in Paper.io).
     next.coast = true
-    if (finger) next.target = toWorld(finger.x, finger.y)
+    if (finger) stickDrag(finger)
     else if (mouse && mouseSteers) next.target = toWorld(mouse.x, mouse.y)
   } else if (scheme === 'joystick') {
+    // "Finger" option: the skater follows the fingertip itself (a little above it), or the cursor.
     next.coast = true
-    if (finger && Math.hypot(finger.x - finger.startX, finger.y - finger.startY) >= STICK_DEAD_ZONE) {
-      next.aim = Math.atan2(finger.y - finger.startY, finger.x - finger.startX)
-    }
+    if (finger) next.target = toWorld(finger.x, finger.y - TOUCH_LIFT)
+    else if (mouse && mouseSteers) next.target = toWorld(mouse.x, mouse.y)
   }
   input = next
-  drawStick(scheme === 'joystick' ? finger : null)
+  drawStick(scheme === 'follow' ? finger : null)
 }
 
 /** Floating joystick: the base appears where the thumb landed, the knob follows the thumb up to the rim. */
@@ -648,7 +680,7 @@ function releaseAll(): void {
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'run') return
   e.preventDefault()
-  if (e.pointerType === 'mouse' && progress.settings.control === 'follow') {
+  if (e.pointerType === 'mouse' && (progress.settings.control === 'follow' || progress.settings.control === 'joystick')) {
     // A click hands steering to the cursor, which then steers without holding the button (as in Paper.io).
     mouse = { x: e.clientX, y: e.clientY }
     mouseSteers = true
@@ -700,7 +732,7 @@ addEventListener('keydown', (e) => {
   e.preventDefault()
   if (!usedKeyboard) {
     usedKeyboard = true
-    if (!run.started && !platform.device()) hint.replaceChildren(steerHint(progress.settings.control, true))
+    if (!run.started && !platform.device()) hint.replaceChildren(currentHint(true))
   }
   keys.add(e.code)
   // The arrows take the steering back from a resting cursor until the mouse is clicked again.
@@ -753,7 +785,7 @@ function frame(now: number): void {
 
   if (mode === 'run' || mode === 'title') {
     if (fx.hitStop <= 0) {
-      const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : autoplay ? () => botFollowInput(run, botMemory) : () => input
+      const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : autoplay ? () => botTraceInput(run, botMemory) : () => input
       react(advance(run, realDt, steer))
     }
     if (mode === 'run' && run.started && !wasStarted) {
@@ -793,6 +825,7 @@ function frame(now: number): void {
   stage.style.transform = shake.x || shake.y ? `translate(${shake.x.toFixed(1)}px, ${shake.y.toFixed(1)}px) rotate(${shake.roll.toFixed(4)}rad)` : ''
   scene.draw(ctx, run, view, fx, now / 1000, {
     outfit: outfitById(progress.outfit),
+    trail: mode === 'title' ? undefined : trailById(progress.trail).colors,
     guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' ? 'follow' : 'hold',
     target: mode === 'run' && input.target ? input.target : null,
     reduceMotion: reducedMotion.matches,

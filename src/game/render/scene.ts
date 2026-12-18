@@ -20,8 +20,8 @@ export interface View {
 
 export const TRAIL_COLORS = ['#7ee8ff', '#b9a3ff', '#ffd86b'] as const
 
-export function trailColor(streak: number): string {
-  return streak >= 4 ? TRAIL_COLORS[2] : streak >= 2 ? TRAIL_COLORS[1] : TRAIL_COLORS[0]
+export function trailColor(streak: number, colors: readonly [string, string, string] = TRAIL_COLORS): string {
+  return streak >= 4 ? colors[2] : streak >= 2 ? colors[1] : colors[0]
 }
 
 /** Signed angle the open trail sweeps around a point; near ±2π means the loop being drawn encloses it. */
@@ -43,6 +43,8 @@ const ENCLOSING = Math.PI * 1.55
 
 export interface SceneOptions {
   outfit: OutfitConfig
+  /** Blade trail colours bought in the shop; the default frost when absent. */
+  trail?: readonly [string, string, string]
   /** First run: show where the first loop goes, drawn for how the player steers. */
   guide: 'none' | 'hold' | 'follow'
   /** Follow steering: the point the finger or cursor holds, in world units. */
@@ -125,7 +127,7 @@ export class Scene {
     if (options.guide === 'follow' && run.loops === 0) for (const centre of openingClusters(run)) drawFollowGuide(ctx, centre, now)
     if (options.target && !run.ended) drawFollowTarget(ctx, options.target, now)
     for (const item of run.items) if (item.kind === 'fish') drawFish(ctx, item, now, size)
-    drawTrail(ctx, run, now)
+    drawTrail(ctx, run, now, options.trail)
     fx.drawWorld(ctx)
     for (const item of run.items) {
       if (item.kind === 'fish') continue
@@ -302,13 +304,22 @@ function drawTwins(ctx: CanvasRenderingContext2D, run: RunState, now: number): v
   }
 }
 
-function drawTrail(ctx: CanvasRenderingContext2D, run: RunState, now: number): void {
+function drawTrail(ctx: CanvasRenderingContext2D, run: RunState, now: number, colors?: readonly [string, string, string]): void {
   const trail = run.trail
   const s = run.skater
   if (trail.length < 2) return
   const points = [...trail, { x: s.x, y: s.y }]
-  const color = trailColor(run.streak)
+  const color = trailColor(run.streak, colors)
   ctx.save()
+  // A soft dark bed under the glow keeps the trail readable on the lighter twilight ice.
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = 8
+  ctx.strokeStyle = 'rgba(4, 18, 38, 0.32)'
+  ctx.beginPath()
+  ctx.moveTo(points[0].x, points[0].y)
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y)
+  ctx.stroke()
   ctx.globalCompositeOperation = 'lighter'
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'

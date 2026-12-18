@@ -35,7 +35,8 @@ export function followTurn(skater: Vec & { heading: number }, target: Vec, previ
   const towards = angleBetween(skater.heading, bearing)
   // Which way round: the side the finger is on, but a finger nearly dead ahead keeps the current way.
   const side = Math.abs(towards) < 0.2 && previous !== 0 ? Math.sign(previous) : towards < 0 ? -1 : 1
-  const offset = Math.asin(Math.min(1, orbit / distance)) + Math.max(0, (orbit - distance) / orbit) * 0.6
+  // Without the orbit help (orbit 0) the skater heads straight for the finger: the player draws the circle.
+  const offset = orbit > 0 ? Math.asin(Math.min(1, orbit / distance)) + Math.max(0, (orbit - distance) / orbit) * 0.6 : 0
   return aimTurn(skater.heading, bearing - side * offset, previous, dt)
 }
 

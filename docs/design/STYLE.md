@@ -28,3 +28,6 @@ Platí pro všechny tři směry. Rozdíly směrů jsou v poslední sekci; po vý
 - Paleta: papír `#ece7de`, voda `#d3dfdc` s vrstevnicemi `rgba(21,32,46,.075)`, inkoust `#15202e`, zlatá `#e9b330`, korálová `#e8664f`.
 - Materiály: ploché tvary, tvrdé obrysy 2–4,5 px, žádná záře; bruslař jako šipka.
 - Rozvržení: HUD jen typografie v rozích (skóre 34 px vlevo, kruhový časovač vpravo); úvod s obřím slovním logem „Frost / loop“ (druhé slovo obrysově), černé tlačítko se zlatým kolečkem.
+
+## Úprava v1.1 (LOG 46)
+Polar Night zesvětlený do modrého soumraku: led jezer má světlost zhruba 0,3–0,55 (dřív 0,05–0,2), pozadí stránky `#12304f`, viněta 0,28. Identita zůstává: zlatá smyčka, světla pod ledem, tmavé sklo HUD. Obálky ze stejného rendereru bez světlého rámečku jezera.

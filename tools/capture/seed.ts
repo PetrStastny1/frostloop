@@ -1,10 +1,9 @@
-/** Saves with every lake open, so each lake can be shown on the title and in a run. */
+import { LAKES, lakeMissions } from '../../src/game/logic/config.ts'
+
+/** Saves with every lake open (two missions and two stars on each), so each lake can be shown on the title and in a run. */
 export function seededProgress(lake: string, extra: Record<string, unknown> = {}): string {
-  const lakes = ['pond', 'mountain', 'forest', 'fjord', 'glacier', 'canal', 'aurora', 'crater']
-  const kinds: Record<string, string[]> = {
-    pond: ['bestLoop6', 'runCoins70'], mountain: ['bestLoop8', 'streak4'], forest: ['amber5', 'loops9'], fjord: ['fish2', 'bestLoop10'],
-    glacier: ['gem12', 'cleanLoops5'], canal: ['loops11', 'streak4'], aurora: ['orb3', 'bestLoop10'], crater: ['cleanLoops5', 'fish2'],
-  }
-  const missions = lakes.flatMap((l) => kinds[l].map((k) => `${l}-${k}`))
-  return JSON.stringify({ version: 3, coins: 1284, upgrades: { blade: 4, speed: 3, stamina: 4 }, missions, lake, runsPlayed: 30, bestRun: 300, bestByLake: {}, relics: ['key-round', 'bell', 'compass', 'feather', 'anchor', 'ship-wheel', 'telescope'], outfit: 'classic', outfits: ['classic'], daily: { day: null, best: 0, lastDone: null, streak: 3 }, settings: { control: 'follow', shake: 1, sound: false, music: false, reduceFlash: false }, ...extra })
+  const missions = LAKES.flatMap((l) => lakeMissions(l.id).slice(0, 2).map((m) => m.id))
+  const topRuns = Object.fromEntries(LAKES.map((l) => [l.id, [Math.ceil(l.stars[1] / 3) + 2, Math.ceil(l.stars[1] / 3), Math.ceil(l.stars[1] / 3)]]))
+  const bestByLake = Object.fromEntries(LAKES.map((l) => [l.id, Math.ceil(l.stars[1] / 3) + 2]))
+  return JSON.stringify({ version: 4, coins: 1284, upgrades: { blade: 4, speed: 3, stamina: 4 }, missions, lake, runsPlayed: 30, bestRun: 300, bestByLake, topRuns, relics: ['key-round', 'bell', 'compass', 'feather', 'anchor', 'ship-wheel', 'telescope'], outfit: 'classic', outfits: ['classic'], trail: 'frost', trails: ['frost'], daily: { day: null, best: 0, lastDone: null, streak: 3 }, settings: { control: 'follow', shake: 1, sound: false, music: false, reduceFlash: false }, ...extra })
 }

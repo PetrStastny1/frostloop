@@ -14,7 +14,12 @@ const lakeId = (params.get('lake') ?? 'fjord') as 'fjord'
 
 const style = document.createElement('style')
 style.textContent = `
-  .cover-body { width: ${W}px; height: ${H}px; position: relative; }
+  .cover-body { width: ${W}px; height: ${H}px; position: relative; overflow: hidden; }
+  /* Brighter than the in-game night for a thumbnail among many, still Polar Night: lifted ice and a teal moonlit glow. */
+  .cover-body #stage { filter: brightness(1.06) saturate(1.15) contrast(1.06); }
+  .cover-glow { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+    background: radial-gradient(ellipse 70% 60% at 50% 58%, rgba(70, 200, 230, 0.22), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 50% 0%, rgba(126, 232, 255, 0.18), transparent 75%); }
   .cover-logo { position: absolute; left: 0; right: 0; top: ${H > W ? 7 : 6}%; text-align: center; pointer-events: none; }
   .cover-logo h1 { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; font-weight: 800;
     font-size: ${Math.round(Math.min(W, H * 1.3) * 0.15)}px; letter-spacing: -0.04em; line-height: 1;
@@ -25,18 +30,23 @@ style.textContent = `
 document.head.append(style)
 
 // World: short side 500 like the game; the focal loop sits slightly below centre, under the logo.
+// The lake reaches MARGIN units past every edge of the picture, so its pale shore line is cropped away
+// (portals want covers without a frame); placement below is in the visible part.
+const MARGIN = 24
 const portrait = H > W
-const width = portrait ? 500 : Math.round((500 * W) / H)
-const height = portrait ? Math.round((500 * H) / W) : 500
-const scale = W / width
+const visibleW = portrait ? 500 : Math.round((500 * W) / H)
+const visibleH = portrait ? Math.round((500 * H) / W) : 500
+const scale = W / visibleW
+const width = visibleW + MARGIN * 2
+const height = visibleH + MARGIN * 2
 const run = createRun({ lake: { ...lakeById(lakeId), hazards: [], fish: 0, orbs: 0, cracks: 0, edgeCrackChance: 0 }, width, height, duration: 60, trailLength: 900, speed: 200, seed: 11, relic: null })
 run.items = []
 run.cracks = []
 run.twins = []
 run.started = true
-const cx = width / 2
-const cy = height * (portrait ? 0.6 : 0.62)
-const R = Math.min(width, height) * 0.27
+const cx = MARGIN + visibleW / 2
+const cy = MARGIN + visibleH * (portrait ? 0.6 : 0.62)
+const R = Math.min(visibleW, visibleH) * 0.27
 
 let id = 1
 const item = (kind: Item['kind'], x: number, y: number, relic?: string): Item => ({ id: id++, kind, x, y, vx: kind === 'fish' ? 30 : 0, vy: kind === 'fish' ? -12 : 0, bornAt: -5, nudgedAt: -99, cluster: 1, ...(relic ? { relic } : {}) })
@@ -56,10 +66,10 @@ for (const [fx, fy] of clusters) {
   for (let i = 0; i < 6; i++) {
     const a = i * 2.399963
     const d = 9 * Math.sqrt(i + 0.4)
-    outside.push(item(i === 3 ? 'gem' : 'coin', width * fx + Math.cos(a) * d * 1.6, height * fy + Math.sin(a) * d * 1.6))
+    outside.push(item(i === 3 ? 'gem' : 'coin', MARGIN + visibleW * fx + Math.cos(a) * d * 1.6, MARGIN + visibleH * fy + Math.sin(a) * d * 1.6))
   }
 }
-outside.push(item('fish', width * (portrait ? 0.3 : 0.66), height * (portrait ? 0.3 : 0.2)))
+outside.push(item('fish', MARGIN + visibleW * (portrait ? 0.3 : 0.66), MARGIN + visibleH * (portrait ? 0.3 : 0.2)))
 run.items = [...inside, ...outside]
 
 // The closed loop: a hand-drawn blob, the skater carving away from its closing point.
@@ -103,5 +113,5 @@ for (const p of fx.particles) p.life = Math.max(p.life, p.max * 0.7)
 fx.flashes[0].life = fx.flashes[0].max * 0.92
 document.body.style.margin = '0'
 await preloadRelicGlyph('compass')
-scene.draw(ctx, run, { scale, offsetX: 0, offsetY: 0, dpr: 1, width: W, height: H, itemScale: 1.6 }, fx, 2.2, { outfit: outfitById('classic'), guide: 'none', target: null, reduceMotion: true })
+scene.draw(ctx, run, { scale, offsetX: -MARGIN * scale, offsetY: -MARGIN * scale, dpr: 1, width: W, height: H, itemScale: 1.75 }, fx, 2.2, { outfit: outfitById('classic'), guide: 'none', target: null, reduceMotion: true })
 document.body.dataset.ready = '1'

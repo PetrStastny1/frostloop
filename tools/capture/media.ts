@@ -44,9 +44,10 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
   }
 }
 
-// Landscape shows the desktop (mouse) steering hint, portrait the phone (finger) one.
+// Landscape shows the desktop (mouse) steering hint, portrait the phone (finger) one. Landscape is recorded on a
+// small 800 × 450 window at 2.4× so the HUD, treasures and skater fill more of the 1920 × 1080 frame.
 for (const [name, viewport, dpr, cover, touch] of [
-  ['frostloop-landscape-1920x1080', { width: 1280, height: 720 }, 1.5, `${covers}/cover-1920x1080.png`, false],
+  ['frostloop-landscape-1920x1080', { width: 800, height: 450 }, 2.4, `${covers}/cover-1920x1080.png`, false],
   ['frostloop-portrait-1080x1620', { width: 720, height: 1080 }, 1.5, `${covers}/frame-1080x1620.png`, true],
 ] as const) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })

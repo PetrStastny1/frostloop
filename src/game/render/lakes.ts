@@ -1,7 +1,8 @@
 import type { LakeId } from '../logic/config.ts'
 
 /**
- * Polar Night lakes: every lake is clear dark ice at night with lights frozen under it (STYLE.md).
+ * Polar Night lakes: clear ice in blue twilight with lights frozen under it (STYLE.md). Lifted in v1.1 after
+ * phone play in daylight found the near-black night too dark; the glow and gold still carry the look.
  * They differ by the colour of those lights, the aurora above and what lines the shore.
  */
 export interface LakeLook {
@@ -21,90 +22,90 @@ export interface LakeLook {
 
 export const LAKE_LOOKS: Record<LakeId, LakeLook> = {
   pond: {
-    top: '#0f2c48',
-    mid: '#0a2038',
-    bottom: '#051322',
+    top: '#5790c7',
+    mid: '#3a72b0',
+    bottom: '#274c74',
     lights: ['255, 190, 90', '255, 170, 80', '90, 220, 255'],
     aurora: ['120, 210, 255'],
     auroraStrength: 0.35,
-    outside: '#030a14',
+    outside: '#182c49',
     rim: '#dff4ff',
     accent: '#ffcf5a',
   },
   mountain: {
-    top: '#1d2552',
-    mid: '#141a40',
-    bottom: '#090b22',
+    top: '#5969c4',
+    mid: '#4b5bc3',
+    bottom: '#292f7a',
     lights: ['255, 150, 200', '170, 150, 255', '90, 220, 255'],
     aurora: ['255, 160, 210', '160, 140, 255'],
     auroraStrength: 0.6,
-    outside: '#05061a',
+    outside: '#1c1f54',
     rim: '#eee6ff',
     accent: '#ff9fd0',
   },
   forest: {
-    top: '#0c2e3a',
-    mid: '#08222c',
-    bottom: '#041219',
+    top: '#45a1c1',
+    mid: '#337e9b',
+    bottom: '#224e65',
     lights: ['120, 255, 190', '255, 180, 90', '90, 220, 255'],
     aurora: ['110, 255, 190'],
     auroraStrength: 0.45,
-    outside: '#020b0d',
+    outside: '#15373e',
     rim: '#d9ffef',
     accent: '#ffb347',
   },
   fjord: {
-    top: '#0c2543',
-    mid: '#071a31',
-    bottom: '#040e1d',
+    top: '#5387c6',
+    mid: '#3666a0',
+    bottom: '#24406b',
     lights: ['255, 190, 90', '90, 220, 255', '140, 120, 255'],
     aurora: ['90, 255, 200', '150, 110, 255', '90, 255, 200'],
     auroraStrength: 1,
-    outside: '#02060d',
+    outside: '#15243e',
     rim: '#9fe8ff',
     accent: '#7ee8ff',
   },
   glacier: {
-    top: '#11406a',
-    mid: '#0b2d52',
-    bottom: '#061a33',
+    top: '#5792c7',
+    mid: '#578cc7',
+    bottom: '#305a8f',
     lights: ['140, 240, 255', '90, 200, 255', '220, 250, 255'],
     aurora: ['140, 240, 255'],
     auroraStrength: 0.5,
-    outside: '#031020',
+    outside: '#1e3859',
     rim: '#e6fbff',
     accent: '#8ff3ff',
   },
   canal: {
-    top: '#1a2538',
-    mid: '#111a2b',
-    bottom: '#080d18',
+    top: '#6684b8',
+    mid: '#3f609f',
+    bottom: '#233969',
     lights: ['255, 200, 120', '255, 170, 90', '255, 220, 160'],
     aurora: ['255, 190, 120'],
     auroraStrength: 0.25,
-    outside: '#06080e',
+    outside: '#1c2540',
     rim: '#ffe9c4',
     accent: '#ffc978',
   },
   aurora: {
-    top: '#1a1645',
-    mid: '#100e33',
-    bottom: '#07061c',
+    top: '#6057c7',
+    mid: '#403aae',
+    bottom: '#27246c',
     lights: ['170, 130, 255', '110, 255, 210', '255, 140, 220'],
     aurora: ['110, 255, 210', '180, 120, 255', '255, 130, 220', '110, 255, 210'],
     auroraStrength: 1.35,
-    outside: '#040312',
+    outside: '#1b1746',
     rim: '#e2d9ff',
     accent: '#b9a3ff',
   },
   crater: {
-    top: '#151820',
-    mid: '#0b0d14',
-    bottom: '#040509',
+    top: '#5a678a',
+    mid: '#3a456a',
+    bottom: '#202747',
     lights: ['255, 200, 90', '255, 160, 60', '140, 120, 255'],
     aurora: ['255, 200, 110', '140, 120, 255'],
     auroraStrength: 0.55,
-    outside: '#020204',
+    outside: '#16162d',
     rim: '#ffe6a8',
     accent: '#ffd86b',
   },
@@ -317,7 +318,7 @@ function paintShore(ctx: CanvasRenderingContext2D, lake: LakeId, width: number, 
       // Dark cliffs along two sides and stars reflected in the ice.
       for (let i = 0; i < 22; i++) {
         const p = edgePoint(rand, width, height)
-        softBlob(ctx, p.x, p.y, 30 + rand() * 40, 'rgba(0, 2, 6, 0.7)', 'rgba(0, 2, 6, 0)')
+        softBlob(ctx, p.x, p.y, 30 + rand() * 40, 'rgba(10, 26, 54, 0.5)', 'rgba(10, 26, 54, 0)')
       }
       paintStars(ctx, width, height, rand, 80)
       break
@@ -407,7 +408,7 @@ function paintShore(ctx: CanvasRenderingContext2D, lake: LakeId, width: number, 
       paintStars(ctx, width, height, rand, 140)
       for (let i = 0; i < 26; i++) {
         const p = edgePoint(rand, width, height)
-        softBlob(ctx, p.x, p.y, 26 + rand() * 30, 'rgba(0, 0, 0, 0.7)', 'rgba(0, 0, 0, 0)')
+        softBlob(ctx, p.x, p.y, 26 + rand() * 30, 'rgba(14, 16, 34, 0.5)', 'rgba(14, 16, 34, 0)')
       }
       ctx.globalCompositeOperation = 'lighter'
       softBlob(ctx, width / 2, height / 2, Math.max(width, height) * 0.45, 'rgba(255, 190, 80, 0.06)', 'rgba(255, 190, 80, 0)')
@@ -460,7 +461,7 @@ export function paintIce(lake: LakeId, width: number, height: number, pxScale: n
   const reach = Math.hypot(width, height) / 2
   const vignette = ctx.createRadialGradient(width / 2, height / 2, reach * 0.45, width / 2, height / 2, reach)
   vignette.addColorStop(0, 'rgba(0, 3, 9, 0)')
-  vignette.addColorStop(1, 'rgba(0, 3, 9, 0.5)')
+  vignette.addColorStop(1, 'rgba(0, 3, 9, 0.28)')
   ctx.fillStyle = vignette
   ctx.fillRect(0, 0, width, height)
   ctx.strokeStyle = look.rim

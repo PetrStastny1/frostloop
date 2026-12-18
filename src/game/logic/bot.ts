@@ -75,6 +75,32 @@ export function botFollowInput(state: RunState, memory: BotMemory): SteerInput {
   return { left: false, right: false, target: memory.target, coast: true }
 }
 
+/** How far round the circle ahead of the skater a tracing finger runs, in radians. */
+const TRACE_LEAD = 1.1
+
+/**
+ * Follow steering without the orbit help, the way a player who has learned it plays: the finger runs
+ * round the chosen group a little ahead of the skater, so the skater carves the circle the finger draws.
+ * The finger's spot is tied to the group, not to the skater, so a late finger is still on the circle.
+ */
+export function botTraceInput(state: RunState, memory: BotMemory, radius = TURN_RADIUS + 8): SteerInput {
+  const follow = botFollowInput(state, memory)
+  const centre = follow.target
+  if (!centre || centre !== memory.target) return follow
+  const s = state.skater
+  const dx = s.x - centre.x
+  const dy = s.y - centre.y
+  const distance = Math.max(1, Math.hypot(dx, dy))
+  // Which way round: the way the skater is already heading past the group.
+  const cross = dx * Math.sin(s.heading) - dy * Math.cos(s.heading)
+  const way = cross >= 0 ? 1 : -1
+  const around = Math.atan2(dy, dx)
+  // Far away: the point where the skater's line touches the circle. Close: a point running ahead on it.
+  const reach = distance > radius * 1.4 ? Math.acos(Math.min(1, radius / distance)) : TRACE_LEAD
+  const angle = around + way * reach
+  return { left: false, right: false, target: { x: centre.x + Math.cos(angle) * radius, y: centre.y + Math.sin(angle) * radius }, coast: true }
+}
+
 /**
  * Joystick steering as a player uses it: the thumb points where the skater should go. Far from the
  * chosen group it points at it; close by it points along the circle around it until the loop closes.

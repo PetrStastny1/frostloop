@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TURN_RADIUS, lakeById } from './config.ts'
-import { createRun, step, type RunEvent, type RunState, type SteerInput } from './run.ts'
+import { defaultProgress, runSetupFor } from './progress.ts'
+import { createRun, startY, step, type RunEvent, type RunState, type SteerInput } from './run.ts'
 import { FOLLOW_DEAD_ZONE, FOLLOW_ORBIT, FOLLOW_TURN_SLEW, aimTurn, angleBetween, followTurn } from './steer.ts'
 
 const DT = 1 / 60
 const up = { x: 0, y: 0, heading: -Math.PI / 2 }
 
-function pondRun(): RunState {
-  return createRun({ lake: { ...lakeById('pond'), hazards: [], itemTarget: 0 }, width: 600, height: 1000, duration: 30, trailLength: 900, speed: 170, seed: 7, relic: null })
+function pondRun(assist = 1): RunState {
+  return createRun({ lake: { ...lakeById('pond'), hazards: [], itemTarget: 0 }, width: 600, height: 1000, duration: 30, trailLength: 900, speed: 170, seed: 7, relic: null, assist })
 }
 
 function runFor(state: RunState, seconds: number, input: (s: RunState) => SteerInput): RunEvent[] {
@@ -108,4 +109,72 @@ test('joystick steering starts the run and points the skater where the stick poi
   runFor(state, 1, () => ({ left: false, right: false, aim: 0, coast: true }))
   assert.equal(state.started, true)
   assert.ok(Math.abs(angleBetween(state.skater.heading, 0)) < 0.05, 'heading settles on the stick')
+})
+
+test('without the orbit help a still finger is not circled for the player: the skater runs over it', () => {
+  const state = pondRun(0)
+  state.items = []
+  const target = { x: 300, y: 500 }
+  runFor(state, 8, () => ({ left: false, right: false, target, coast: true }))
+  const distances: number[] = []
+  runFor(state, 3, (s) => {
+    distances.push(Math.hypot(s.skater.x - target.x, s.skater.y - target.y))
+    return { left: false, right: false, target, coast: true }
+  })
+  assert.ok(Math.min(...distances) < 25, `closest ${Math.min(...distances)}`)
+})
+
+test('first runs: a finger held anywhere, or taps, close the first paying loop within 10 s', () => {
+  for (const [width, height] of [[500, 960], [500, 760], [900, 500]] as const) {
+    for (let fx = 0.1; fx < 1; fx += 0.2) {
+      for (let fy = 0.1; fy < 1; fy += 0.2) {
+        const state = createRun(runSetupFor(defaultProgress(), width, height, Math.round(fx * 100 + fy * 10)))
+        const finger = { x: width * fx, y: height * fy }
+        const events = runFor(state, 10, (s) => (s.loops > 0 ? { left: false, right: false } : { left: false, right: false, target: finger, coast: true }))
+        assert.ok(events.some((e) => e.type === 'loop'), `${width}×${height} finger at ${fx.toFixed(1)},${fy.toFixed(1)}`)
+      }
+    }
+    // One short tap, then nothing: the skater still goes round an opening cluster.
+    const tapped = createRun(runSetupFor({ ...defaultProgress(), runsPlayed: 1 }, width, height, 5))
+    let n = 0
+    const events = runFor(tapped, 10, () => (n++ < 6 ? { left: false, right: false, target: { x: width - 10, y: 10 }, coast: true } : { left: false, right: false, coast: true }))
+    assert.ok(events.some((e) => e.type === 'loop'), `${width}×${height} tap`)
+  }
+})
+
+test('the tutorial lead stops after the first loop and from the third run on', () => {
+  const state = createRun(runSetupFor(defaultProgress(), 500, 960, 3))
+  const far = { x: 450, y: 60 }
+  runFor(state, 10, (s) => (s.loops > 0 ? { left: false, right: false, coast: true } : { left: false, right: false, target: far, coast: true }))
+  assert.ok(state.loops > 0)
+  const before = Math.hypot(state.skater.x - far.x, state.skater.y - far.y)
+  runFor(state, 1.2, () => ({ left: false, right: false, target: far, coast: true }))
+  assert.ok(Math.hypot(state.skater.x - far.x, state.skater.y - far.y) < before - 60, 'after the first loop the finger steers')
+  const later = createRun(runSetupFor({ ...defaultProgress(), runsPlayed: 2 }, 500, 960, 3))
+  assert.equal(later.setup.tutorial, false)
+})
+
+test('the skater waits well above the bottom of a tall phone lake, clear of a resting thumb', () => {
+  assert.ok(startY(960) <= 960 * 0.65)
+  assert.equal(startY(500), 500 - 180)
+})
+
+test('drag steering (the touch default): a resting thumb starts the run, random drags still loop within 10 s', () => {
+  const resting = createRun(runSetupFor(defaultProgress(), 500, 960, 9))
+  runFor(resting, 0.5, () => ({ left: false, right: false, coast: true, press: true }))
+  assert.equal(resting.started, true, 'a thumb down without dragging starts the run')
+  for (let seed = 1; seed <= 12; seed++) {
+    const state = createRun(runSetupFor(defaultProgress(), 500, 960, seed))
+    let aim = seed * 1.7
+    let i = 0
+    const events = runFor(state, 10, () => {
+      if (++i % 50 === 0) aim += 2.3
+      return { left: false, right: false, coast: true, press: true, aim }
+    })
+    assert.ok(events.some((e) => e.type === 'loop'), `seed ${seed}`)
+  }
+  // Out of the tutorial a drag steers where it points: no help.
+  const later = createRun(runSetupFor({ ...defaultProgress(), runsPlayed: 5 }, 500, 960, 3))
+  runFor(later, 1.5, () => ({ left: false, right: false, coast: true, press: true, aim: 0 }))
+  assert.ok(Math.abs(angleBetween(later.skater.heading, 0)) < 0.2, 'heading follows the drag')
 })

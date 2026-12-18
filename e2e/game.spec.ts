@@ -16,11 +16,12 @@ function save(extra: Record<string, unknown>): string {
     version: 2,
     coins: 500,
     upgrades: { blade: 0, speed: 0, stamina: 0 },
-    missions: ['pond-bestLoop6', 'pond-runCoins70'],
+    missions: ['pond-bestLoop6', 'pond-streak3'],
     lake: 'pond',
     runsPlayed: 4,
-    bestRun: 80,
-    bestByLake: {},
+    bestRun: 120,
+    bestByLake: { pond: 120 },
+    topRuns: { pond: [120, 100] },
     relics: [],
     outfit: 'classic',
     outfits: ['classic'],
@@ -33,7 +34,7 @@ function save(extra: Record<string, unknown>): string {
 test.describe('phone, portrait, touch', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('first minute: hold a finger on the opening coins, the skater circles them, finish the run, results guard taps, play again', async ({ page }) => {
+  test('first minute: a thumb resting on the ice leads the skater round the opening coins, finish the run, results guard taps, play again', async ({ page }) => {
     test.setTimeout(90_000)
     const errors = watchErrors(page)
     await page.goto('/')
@@ -42,7 +43,7 @@ test.describe('phone, portrait, touch', () => {
     await expect(play).toContainText('Village Pond')
     await play.tap()
     const hint = page.locator('#hint')
-    await expect(hint).toContainText('Drag to steer')
+    await expect(hint).toContainText('Drag anywhere to steer')
     // The skater waits for the first touch, so a slow first press still closes the opening loop.
     await page.waitForTimeout(1200)
     const touch = await page.context().newCDPSession(page)
@@ -69,7 +70,7 @@ test.describe('phone, portrait, touch', () => {
     expect(errors).toEqual([])
   })
 
-  test('two halves and the joystick stay available in settings and steer', async ({ page }) => {
+  test('two halves, drag (default) and finger steering are in settings and steer', async ({ page }) => {
     const errors = watchErrors(page)
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SAVE, save({ version: 3, settings: { control: 'two-halves', shake: 1, sound: true, music: true, reduceFlash: false } })] as const)
     await page.goto('/')
@@ -84,16 +85,30 @@ test.describe('phone, portrait, touch', () => {
     await page.reload()
     await page.getByTestId('open-settings').tap()
     await expect(page.getByTestId('opt-two-halves')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('opt-follow').tap()
+    await expect(page.getByTestId('opt-follow')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('close').tap()
+    await page.getByTestId('play').tap()
+    await expect(page.locator('#hint')).toContainText('Drag anywhere to steer')
+    // Default drag steering: the stick base appears under the thumb, low on the screen, away from the skater.
+    await press('touchStart', 200, 760)
+    await press('touchMove', 260, 720)
+    await expect(page.locator('#stick')).toBeVisible()
+    await press('touchEnd', 260, 720)
+    await expect(page.locator('#stick')).toBeHidden()
+    await page.keyboard.press('Escape')
+    await page.getByTestId('quit').tap()
+    await page.getByTestId('close').tap()
+    await page.getByTestId('open-settings').tap()
     await page.getByTestId('opt-joystick').tap()
     await expect(page.getByTestId('opt-joystick')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('close').tap()
     await page.getByTestId('play').tap()
-    await expect(page.locator('#hint')).toContainText('Drag anywhere')
+    await expect(page.locator('#hint')).toContainText('follows your finger')
     await press('touchStart', 200, 600)
     await press('touchMove', 260, 560)
-    await expect(page.locator('#stick')).toBeVisible()
-    await press('touchEnd', 260, 560)
     await expect(page.locator('#stick')).toBeHidden()
+    await press('touchEnd', 260, 560)
     const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), SAVE)
     expect(stored.settings.control).toBe('joystick')
     expect(errors).toEqual([])
@@ -106,6 +121,80 @@ test.describe('phone, portrait, touch', () => {
     await expect(page.getByTestId('open-shop')).toBeInViewport()
   })
 })
+
+for (const [width, height] of [
+  [390, 844],
+  [360, 740],
+] as const) {
+  test.describe(`first minute for a newcomer, ${width}×${height} touch`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+    const start = async (page: Page) => {
+      await page.goto('/')
+      await page.getByTestId('play').tap()
+      await expect(page.locator('#hint')).toContainText('Drag anywhere to steer')
+      return page.context().newCDPSession(page)
+    }
+
+    test('a finger held anywhere closes the first loop within 10 s, and the hint stays small at the top', async ({ page }) => {
+      const errors = watchErrors(page)
+      const touch = await start(page)
+      // The hint sits above the lake's upper fifth and leaves the middle and the opening coins free.
+      const box = (await page.locator('#hint > *').boundingBox())!
+      expect(box.y + box.height).toBeLessThan(height * 0.2)
+      expect(box.height).toBeLessThan(70)
+      // Thumb resting in the middle of the screen, not on the coins.
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: width / 2, y: height / 2, id: 1 }] })
+      await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: 10_000 })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await expect(page.locator('#hint')).toBeEmpty()
+      expect(errors).toEqual([])
+    })
+
+    test('short random taps also close the first loop within 10 s', async ({ page }) => {
+      const touch = await start(page)
+      const spots = [
+        [0.8, 0.3],
+        [0.2, 0.9],
+        [0.6, 0.15],
+        [0.3, 0.5],
+        [0.9, 0.8],
+        [0.5, 0.4],
+      ]
+      const began = Date.now()
+      for (const [fx, fy] of spots) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: width * fx, y: height * fy, id: 1 }] })
+        await page.waitForTimeout(100)
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        if ((await page.getByTestId('hud-coins').innerText()) !== '0') break
+        await page.waitForTimeout(900)
+      }
+      await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: Math.max(1000, 10_000 - (Date.now() - began)) })
+    })
+
+    test('a thumb dragging low on the screen steers the skater and still closes the first loop within 10 s', async ({ page }) => {
+      const touch = await start(page)
+      const y = height * 0.85
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: width / 2, y, id: 1 }] })
+      const began = Date.now()
+      for (const [dx, dy] of [[40, -10], [-30, -30], [10, 30], [-40, 5], [30, -25]]) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: width / 2 + dx, y: y + dy, id: 1 }] })
+        await expect(page.locator('#stick')).toBeVisible()
+        if ((await page.getByTestId('hud-coins').innerText()) !== '0') break
+        await page.waitForTimeout(1200)
+      }
+      await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: Math.max(1000, 10_000 - (Date.now() - began)) })
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    })
+
+    test('from the third run the hint says the player now draws the loop', async ({ page }) => {
+      await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SAVE, save({ version: 4, runsPlayed: 2, settings: { control: 'follow', shake: 1, sound: false, music: false, reduceFlash: false } })] as const)
+      await page.goto('/')
+      await page.getByTestId('play').tap()
+      await expect(page.locator('#hint')).toContainText('Now you draw the loop')
+    })
+  })
+}
 
 test.describe('desktop, keyboard', () => {
   test.use({ viewport: { width: 1366, height: 768 } })
@@ -141,6 +230,9 @@ test.describe('desktop, keyboard', () => {
     expect(coinsAfter).toBe(coinsBefore - 12)
     await page.getByTestId('tab-skater').click()
     await expect(page.getByTestId('outfit-classic')).toBeVisible()
+    await page.getByTestId('tab-trails').click()
+    await expect(page.getByTestId('trail-frost')).toBeVisible()
+    await expect(page.getByTestId('trail-mint')).toBeDisabled()
     await page.getByTestId('close').click()
 
     await page.getByTestId('open-album').click()
@@ -165,6 +257,23 @@ test.describe('desktop, keyboard', () => {
     // The left opening cluster on a 1366 × 768 screen (lake 960 × 500 at scale 1.376).
     await page.mouse.click(598, 607)
     await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: 10_000 })
+    expect(errors).toEqual([])
+  })
+
+  test('lake stars show on the lakes screen; trails are bought in the shop', async ({ page }) => {
+    const errors = watchErrors(page)
+    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SAVE, save({ coins: 400 })] as const)
+    await page.goto('/')
+    await page.getByTestId('open-lakes').click()
+    await expect(page.getByTestId('lake-pond').locator('.stars .on')).toHaveCount(2)
+    await expect(page.getByTestId('lake-mountain')).not.toHaveAttribute('aria-disabled', 'true')
+    await page.getByTestId('close').click()
+    await page.getByTestId('open-shop').click()
+    await page.getByTestId('tab-trails').click()
+    await page.getByTestId('trail-mint').click()
+    await expect(page.getByTestId('shop-coins')).toContainText('50')
+    const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}'), SAVE)
+    expect(stored.trail).toBe('mint')
     expect(errors).toEqual([])
   })
 

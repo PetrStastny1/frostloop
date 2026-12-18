@@ -10,6 +10,13 @@ Větev `release/v1`, repozitář jen lokální `/home/claude/smycka`. Bez pushe 
 - Kritika a nálezy: `docs/review/CRITIC-v1.md` (verdikt NEODESÍLAT do nezávislé kontroly a testu SDK).
 - Balíček `submission/` (buildy, obálky, videa, compare.jpg, STORE.md). Náhled `dist/`. Ukázka `/mnt/user-data/outputs/frostloop-ukazka.jpg`.
 
+## Opravy po kritice v1 (větev `feat/follow-steering`, LOG 39–47)
+- M1: obíhání jen v prvních jízdách (1, 1, 0,6, 0,3, 0); slušný vs. pomalý 302 vs. 183 mincí/jízdu (myš), 283 vs. 208 (tažení); konec jezer 26,9 vs. 42–58 min.
+- M2: hvězdy (3 nejlepší jízdy) + 2 mise odemykají, vylepšení od 5. úrovně 400–1 400, stopy čepele 0–3 200; slušný 26,9 min jezera, 39–41 min vylepšení.
+- M3 + Petr (iPhone): výchozí dotyk = tažení (palec mimo dění), vedená první smyčka do 10 s (simulace 100 %, e2e 390×844 a 360×740), nápověda a čip mise nahoře.
+- Jas: modrý soumrak místo černé, obálky bez rámečku a světlejší, video na šířku s větším UI, úvod 58–60 fps při 4×.
+- Otevřené: volba „dvě poloviny“ je s novou ekonomikou pomalá (LOG 44); test s lidmi; Codex druhý názor na migraci v4.
+
 ## Čeká
 1. Petr: potvrzení bodů „k potvrzení“ v LOG.md (název, jezera, ekonomika, zrušený test).
 2. Nezávislý `game-critic` „kontrola před odesláním“ + Codex review citlivých částí (ukládání, odměny).

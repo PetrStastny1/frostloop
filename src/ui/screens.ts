@@ -3,18 +3,23 @@ import {
   LAKES,
   OUTFITS,
   RELICS,
+  TRAILS,
   UPGRADES,
+  lakeById,
   lakeMissions,
   missionById,
   type LakeId,
   type MissionConfig,
   type OutfitId,
+  type TrailId,
   type UpgradeId,
 } from '../game/logic/config.ts'
 import { dailyReward, previousDay, type DailyChallenge } from '../game/logic/daily.ts'
 import {
   completedOn,
   isLakeUnlocked,
+  lakeScore,
+  lakeStars,
   missionValue,
   nextUpgrade,
   outfitAvailable,
@@ -180,6 +185,23 @@ export interface ResultActions {
   doubleCoins?: () => Promise<boolean>
 }
 
+/** Three stars for a lake, with how far the next one is. */
+export function starsRow(progress: Progress, lake: LakeId, compact = false): HTMLElement {
+  const stars = lakeStars(progress, lake)
+  const score = lakeScore(progress, lake)
+  const next = lakeById(lake).stars[stars]
+  const icons = el('span', { class: 'stars', role: 'img', 'aria-label': `${stars}/3` }, ...[0, 1, 2].map((i) => el('span', { class: i < stars ? 'on' : '' }, icon('star'))))
+  if (compact) return icons
+  const ratio = next === undefined ? 1 : Math.min(1, score / next)
+  return el(
+    'div',
+    { class: 'star-line', 'data-testid': 'stars' },
+    icons,
+    el('span', { class: 'muted small' }, next === undefined ? t('starsAll') : t('starNext', { n: formatNumber(next - score) })),
+    el('i', { style: `--k:${ratio.toFixed(3)}`, title: t('starsHint') }),
+  )
+}
+
 export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions: ResultActions): HTMLElement {
   const after = outcome.progress
   const nextLake = outcome.unlocked[outcome.unlocked.length - 1]
@@ -192,6 +214,7 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
   if (outcome.dailyDone) lines.push(el('div', { class: 'reward' }, icon('flame'), el('span', {}, t('dailyStreak', { n: after.daily.streak })), el('b', { class: 'num' }, `+${outcome.bonus}`)))
   for (const relic of outcome.newRelics) lines.push(relicCard(relic))
   for (const outfit of outcome.outfits) lines.push(el('div', { class: 'reward' }, icon('shirt'), el('span', {}, `${t('outfitUnlocked')}: ${t(`outfit.${outfit}` as StringKey)}`)))
+  if (outcome.starsAfter > outcome.starsBefore) lines.push(el('div', { class: 'reward star-won' }, icon('star'), el('span', {}, `${t('newStar')}: ${lakeName(summary.lake)}`), starsRow(after, summary.lake, true)))
   for (const id of outcome.unlocked) lines.push(el('div', { class: 'banner' }, icon('snowflake'), `${t('newLake')}: ${lakeName(id)}`))
 
   // The hook to come back for one more run: how close the next upgrade is.
@@ -249,6 +272,7 @@ export function resultsScreen(summary: RunSummary, outcome: RunOutcome, actions:
       el('div', { class: 'stat' }, el('b', {}, String(summary.breaks + summary.collapses)), el('span', {}, t('breaks'))),
     ),
     ...lines,
+    summary.daily ? null : starsRow(after, summary.lake),
     missionList,
     hook,
     ...rows,
@@ -300,12 +324,19 @@ function outfitPreview(id: OutfitId): HTMLCanvasElement {
   return canvas
 }
 
-export function shopScreen(progress: Progress, tab: 'upgrades' | 'skater', actions: { buy: (id: UpgradeId) => void; outfit: (id: OutfitId) => void; tab: (tab: 'upgrades' | 'skater') => void; close: () => void }): HTMLElement {
+export type ShopTab = 'upgrades' | 'skater' | 'trails'
+
+export function shopScreen(
+  progress: Progress,
+  tab: ShopTab,
+  actions: { buy: (id: UpgradeId) => void; outfit: (id: OutfitId) => void; trail: (id: TrailId) => void; tab: (tab: ShopTab) => void; close: () => void },
+): HTMLElement {
   const tabs = el(
     'div',
     { class: 'segmented tabs', role: 'tablist' },
     button('', [t('upgrades')], () => actions.tab('upgrades'), { role: 'tab', 'aria-selected': String(tab === 'upgrades'), 'aria-pressed': String(tab === 'upgrades'), 'data-testid': 'tab-upgrades' }),
     button('', [t('skater')], () => actions.tab('skater'), { role: 'tab', 'aria-selected': String(tab === 'skater'), 'aria-pressed': String(tab === 'skater'), 'data-testid': 'tab-skater' }),
+    button('', [t('trails')], () => actions.tab('trails'), { role: 'tab', 'aria-selected': String(tab === 'trails'), 'aria-pressed': String(tab === 'trails'), 'data-testid': 'tab-trails' }),
   )
   const upgrades = el(
     'div',
@@ -357,7 +388,26 @@ export function shopScreen(progress: Progress, tab: 'upgrades' | 'skater', actio
       )
     }),
   )
-  return sheet(t('upgrades'), 'shop', head(t('upgrades'), actions.close, coinPill(progress.coins, 'shop-coins')), tabs, tab === 'upgrades' ? upgrades : outfits)
+  const trails = el(
+    'div',
+    { class: 'grid outfits trails' },
+    ...TRAILS.map((trail) => {
+      const owned = progress.trails.includes(trail.id)
+      const wearing = progress.trail === trail.id
+      const status: Child = wearing
+        ? el('span', { class: 'muted' }, t('wearing'))
+        : owned
+          ? el('span', {}, t('wear'))
+          : el('span', { class: 'price' }, coinDot(), formatNumber(trail.cost))
+      const enabled = !wearing && (owned || progress.coins >= trail.cost)
+      const swatch = el('span', { class: 'trail-swatch', style: `--t0:${trail.colors[0]};--t1:${trail.colors[1]};--t2:${trail.colors[2]}`, 'aria-hidden': 'true' })
+      return button(`outfit${wearing ? ' selected' : ''}${owned ? '' : ' locked'}`, [swatch, el('b', {}, t(`trail.${trail.id}` as StringKey)), status], () => actions.trail(trail.id), {
+        'data-testid': `trail-${trail.id}`,
+        ...(enabled ? {} : { disabled: '' }),
+      })
+    }),
+  )
+  return sheet(t('upgrades'), 'shop', head(t('upgrades'), actions.close, coinPill(progress.coins, 'shop-coins')), tabs, tab === 'upgrades' ? upgrades : tab === 'skater' ? outfits : trails)
 }
 
 function lakeThumb(id: LakeId): HTMLElement {
@@ -393,6 +443,7 @@ export function lakesScreen(progress: Progress, pick: (id: LakeId) => void, clos
               'div',
               { class: 'lake-text' },
               el('h3', {}, unlocked ? null : icon('lock'), `${index + 1}. ${lakeName(lake.id)}`, unlocked ? el('small', { class: 'muted' }, t('missionsOf', { n: done })) : null),
+              unlocked ? starsRow(progress, lake.id) : null,
               body,
             ),
           ],
@@ -520,14 +571,15 @@ export function pauseScreen(resume: () => void, quit: () => void): HTMLElement {
 }
 
 /** Start-of-run hint for the chosen steering, on touch or with a mouse and keyboard. */
-export function steerHint(scheme: Settings['control'], keyboard: boolean): HTMLElement {
+/** `solo`: the orbit help has faded, so the hint says the player now draws the loop. */
+export function steerHint(scheme: Settings['control'], keyboard: boolean, solo = false): HTMLElement {
   if (scheme === 'follow') {
     return keyboard
-      ? el('div', { class: 'hold-hint stacked' }, icon('mousePointer'), el('span', {}, el('b', {}, t('mouseHint')), el('small', {}, t('mouseSub'))))
-      : el('div', { class: 'hold-hint stacked' }, icon('hand'), el('span', {}, el('b', {}, t('followHint')), el('small', {}, t('followSub'))))
+      ? el('div', { class: 'hold-hint stacked' }, icon('mousePointer'), el('span', {}, el('b', {}, t('mouseHint')), el('small', {}, t(solo ? 'mouseSubSolo' : 'mouseSub'))))
+      : el('div', { class: 'hold-hint stacked' }, icon('joystick'), el('span', {}, el('b', {}, t('followHint')), el('small', {}, t(solo ? 'followSubSolo' : 'followSub'))))
   }
   if (keyboard) return el('div', { class: 'key-hint' }, scheme === 'one-button' ? t('hold') : t('keysHint'))
-  if (scheme === 'joystick') return el('div', { class: 'hold-hint' }, icon('joystick'), t('stickHint'))
+  if (scheme === 'joystick') return el('div', { class: 'hold-hint' }, icon('hand'), t('fingerHint'))
   if (scheme === 'two-halves') {
     return el('div', { class: 'halves' }, el('div', {}, el('span', {}, '←'), t('holdLeft')), el('div', {}, t('holdRight'), el('span', {}, '→')))
   }

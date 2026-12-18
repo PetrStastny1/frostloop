@@ -13,7 +13,9 @@ for (const [name, viewport, dpr] of [
   await page.goto(base)
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: Number(throttle) })
-  await page.getByTestId('play').click()
+  // PERF=title measures the title screen (the attract run behind the menu) instead of a run.
+  const title = process.env.PERF === 'title'
+  if (!title) await page.getByTestId('play').click()
   await page.keyboard.down('ArrowLeft')
   // Warm-up lets the adaptive resolution settle; the number reported is the steady state.
   await page.waitForTimeout(Number(process.env.WARMUP ?? 6000))
@@ -35,6 +37,6 @@ for (const [name, viewport, dpr] of [
   await page.keyboard.up('ArrowLeft')
   const sorted = [...frames].sort((a, b) => a - b)
   const avg = frames.reduce((a, b) => a + b, 0) / frames.length
-  console.log(`${name} x${throttle}: avg ${(1000 / avg).toFixed(1)} fps, p95 frame ${sorted[Math.floor(sorted.length * 0.95)].toFixed(1)} ms, frames ${frames.length}`)
+  console.log(`${title ? 'title ' : ''}${name} x${throttle}: avg ${(1000 / avg).toFixed(1)} fps, p95 frame ${sorted[Math.floor(sorted.length * 0.95)].toFixed(1)} ms, frames ${frames.length}`)
   await browser.close()
 }

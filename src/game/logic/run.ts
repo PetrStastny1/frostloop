@@ -16,7 +16,7 @@ import {
 } from './config.ts'
 import { circleTouchesPolygon, distanceToSegment, pointInPolygon, polygonCentroid, segmentIntersection, type Vec } from './geometry.ts'
 import { createRng } from './rng.ts'
-import { aimTurn, followTurn } from './steer.ts'
+import { FOLLOW_ORBIT, aimTurn, angleBetween, followTurn } from './steer.ts'
 
 export const STEP = 1 / 60
 const NEAR_MISS_MARGIN = 12
@@ -33,6 +33,10 @@ const EDGE_CRACK_DISTANCE = [66, 76] as const
 const MAX_CRACKS = 6
 const CRACK_CLEARANCE = 85
 const WIND_WARNING = 1.2
+/** Tutorial: a drag within this angle (radians) of an opening cluster counts as heading for it. */
+const TUTORIAL_AIM_CONE = 1.2
+/** Tutorial: seconds after which the first loop is led round the coins whatever the thumb does. */
+const TUTORIAL_TAKEOVER = 2.5
 
 export interface SteerInput {
   left: boolean
@@ -43,6 +47,8 @@ export interface SteerInput {
   aim?: number
   /** Follow or joystick steering with the finger lifted: keep carving the current curve. */
   coast?: boolean
+  /** A finger is down (drag steering with the thumb still resting): enough to start the run. */
+  press?: boolean
 }
 
 export interface Item extends Vec {
@@ -112,6 +118,13 @@ export interface RunSetup {
   seed: number
   /** The lake's next missing album relic, or null when the album has all of this lake's relics. */
   relic: string | null
+  /**
+   * Follow steering help, 0..1: the share of the circle the skater draws round a still finger by itself.
+   * 1 in the first runs, then it fades to 0 and the player leads the skater round a cluster. Default 0.
+   */
+  assist?: number
+  /** First runs: until the first paying loop, a held or lifted finger leads the skater round an opening cluster. */
+  tutorial?: boolean
 }
 
 export type RunEvent =
@@ -169,6 +182,14 @@ export interface RunState {
   random: () => number
 }
 
+/**
+ * Where the skater waits. On a tall phone lake this is well above the bottom edge, so a thumb resting
+ * low on the screen does not cover the opening clusters beside the skater.
+ */
+export function startY(height: number): number {
+  return Math.round(height - Math.max(110, height * 0.36))
+}
+
 export function createRun(setup: RunSetup): RunState {
   const random = createRng(setup.seed)
   const { width, height, lake } = setup
@@ -178,7 +199,7 @@ export function createRun(setup: RunSetup): RunState {
     time: 0,
     accumulator: 0,
     ended: false,
-    skater: { x: width / 2, y: height - 110, heading: -Math.PI / 2, speed: setup.speed, fallenUntil: 0, turning: 0, inDrift: false },
+    skater: { x: width / 2, y: startY(height), heading: -Math.PI / 2, speed: setup.speed, fallenUntil: 0, turning: 0, inDrift: false },
     trail: [],
     trailSpan: 0,
     items: [],
@@ -205,8 +226,8 @@ export function createRun(setup: RunSetup): RunState {
     nextCluster: 1,
     spawnCooldown: 0.8,
     openings: [
-      { x: width / 2 - TURN_RADIUS, y: height - 110 },
-      { x: width / 2 + TURN_RADIUS, y: height - 110 },
+      { x: width / 2 - TURN_RADIUS, y: startY(height) },
+      { x: width / 2 + TURN_RADIUS, y: startY(height) },
     ],
     random,
   }
@@ -239,7 +260,7 @@ export function advance(state: RunState, frameSeconds: number, inputAt: (time: n
 export function step(state: RunState, input: SteerInput, events: RunEvent[]): void {
   if (state.ended) return
   if (!state.started) {
-    if (!input.left && !input.right && !input.target && input.aim === undefined) return
+    if (!input.left && !input.right && !input.target && input.aim === undefined && !input.press) return
     state.started = true
   }
   state.time += STEP
@@ -279,9 +300,38 @@ function updateGust(state: RunState, events: RunEvent[]): void {
   }
 }
 
-function turnFor(s: Skater, input: SteerInput): number {
+/** Centre of the opening cluster nearest to `from` that still has treasures, or null when both are gone. */
+export function openingCentre(state: RunState, from: Vec): Vec | null {
+  const sums = new Map<number, { x: number; y: number; n: number }>()
+  for (const item of state.items) {
+    if (item.bornAt !== -1) continue
+    const sum = sums.get(item.cluster) ?? { x: 0, y: 0, n: 0 }
+    sum.x += item.x
+    sum.y += item.y
+    sum.n++
+    sums.set(item.cluster, sum)
+  }
+  let best: Vec | null = null
+  for (const sum of sums.values()) {
+    const centre = { x: sum.x / sum.n, y: sum.y / sum.n }
+    if (!best || Math.hypot(centre.x - from.x, centre.y - from.y) < Math.hypot(best.x - from.x, best.y - from.y)) best = centre
+  }
+  return best
+}
+
+function turnFor(state: RunState, input: SteerInput): number {
+  const s = state.skater
   if (input.left !== input.right) return input.left ? -1 : 1
-  if (input.target) return followTurn(s, input.target, s.turning, STEP)
+  // Tutorial: wherever the finger rests, after a tap, when the thumb drags roughly towards the coins, and in any
+  // case after a few seconds without a loop, the first loop goes round an opening cluster.
+  if (state.setup.tutorial && state.loops === 0 && (input.target || input.coast || input.press || input.aim !== undefined)) {
+    const guide = openingCentre(state, input.target ?? s)
+    if (guide) {
+      const towards = input.aim === undefined || Math.abs(angleBetween(input.aim, Math.atan2(guide.y - s.y, guide.x - s.x))) < TUTORIAL_AIM_CONE
+      if (towards || state.time > TUTORIAL_TAKEOVER) return followTurn(s, guide, s.turning, STEP, FOLLOW_ORBIT)
+    }
+  }
+  if (input.target) return followTurn(s, input.target, s.turning, STEP, FOLLOW_ORBIT * Math.max(0, Math.min(1, state.setup.assist ?? 0)))
   if (input.aim !== undefined) return aimTurn(s.heading, input.aim, s.turning, STEP)
   return input.coast ? s.turning : 0
 }
@@ -292,7 +342,7 @@ function moveSkater(state: RunState, input: SteerInput, events: RunEvent[]): voi
   const fallen = state.time < s.fallenUntil
   s.inDrift = state.zones.some((z) => z.kind === 'drift' && Math.hypot(z.x - s.x, z.y - s.y) < z.radius)
   const speed = (fallen ? s.speed * 0.25 : s.speed) * (s.inDrift ? DRIFT_SLOW : 1)
-  s.turning = fallen ? 0 : turnFor(s, input)
+  s.turning = fallen ? 0 : turnFor(state, input)
   s.heading += (s.turning * s.speed * STEP) / TURN_RADIUS
   const wind = windNow(state)
   s.x += (Math.cos(s.heading) * speed + wind.x) * STEP

@@ -16,6 +16,14 @@ export const TRAIL_SPACING = 7
 export const CATCH_MARGIN = 8
 export const FALL_SECONDS = 1.5
 export const FIRST_RUN_SECONDS = 30
+/**
+ * Follow steering orbit help by runs already played: full in the first two runs, fading over the next
+ * two, then none. Without it the finger only shows the way and the player draws the loop.
+ */
+export const FOLLOW_ASSIST_BY_RUN: readonly number[] = [1, 1, 0.6, 0.3]
+/** Runs in which the first loop is led round an opening cluster wherever the finger rests. */
+export const TUTORIAL_RUNS = 2
+
 /** Speed factor while skating through a snowdrift. */
 export const DRIFT_SLOW = 0.55
 
@@ -61,6 +69,8 @@ export interface LakeConfig {
   wind: WindSpec | null
   hazards: readonly HazardSpec[]
   unlockedBy: LakeId | null
+  /** Lake score (the coins of the player's three best runs on the lake, added up) for one, two and three stars. */
+  stars: readonly [number, number, number]
 }
 
 const snowball = (appearsAt: number, speed: number, radius = 16): HazardSpec => ({ kind: 'snowball', radius, speed, appearsAt })
@@ -80,6 +90,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: null,
     hazards: [snowball(8, 55), snowball(22, 60)],
     unlockedBy: null,
+    stars: [100, 200, 330],
   },
   {
     id: 'mountain',
@@ -95,6 +106,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: null,
     hazards: [snowball(4, 62), snowball(16, 68, 18)],
     unlockedBy: 'pond',
+    stars: [170, 360, 540],
   },
   {
     id: 'forest',
@@ -110,6 +122,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: null,
     hazards: [snowball(4, 64), snowball(14, 66), snowball(26, 70)],
     unlockedBy: 'mountain',
+    stars: [250, 520, 800],
   },
   {
     id: 'fjord',
@@ -125,6 +138,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: null,
     hazards: [snowball(3, 70), { kind: 'stone', radius: 14, speed: 125, appearsAt: 12 }],
     unlockedBy: 'forest',
+    stars: [300, 620, 950],
   },
   {
     id: 'glacier',
@@ -140,6 +154,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: { every: 9, duration: 3, strength: 70 },
     hazards: [snowball(3, 70, 18), snowball(15, 74)],
     unlockedBy: 'fjord',
+    stars: [340, 700, 1080],
   },
   {
     id: 'canal',
@@ -159,6 +174,7 @@ export const LAKES: readonly LakeConfig[] = [
       snowball(24, 70),
     ],
     unlockedBy: 'glacier',
+    stars: [420, 860, 1300],
   },
   {
     id: 'aurora',
@@ -174,6 +190,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: null,
     hazards: [snowball(3, 72), { kind: 'stone', radius: 14, speed: 130, appearsAt: 14 }],
     unlockedBy: 'canal',
+    stars: [440, 900, 1350],
   },
   {
     id: 'crater',
@@ -189,6 +206,7 @@ export const LAKES: readonly LakeConfig[] = [
     wind: { every: 11, duration: 2.5, strength: 60 },
     hazards: [snowball(3, 74), { kind: 'stone', radius: 14, speed: 130, appearsAt: 10 }],
     unlockedBy: 'aurora',
+    stars: [520, 1050, 1600],
   },
 ]
 
@@ -206,9 +224,10 @@ export interface UpgradeConfig {
 }
 
 export const UPGRADES: readonly UpgradeConfig[] = [
-  { id: 'blade', values: [650, 720, 790, 860, 930, 1000, 1080, 1160, 1240], costs: [12, 30, 60, 110, 180, 280, 400, 560] },
-  { id: 'speed', values: [170, 178, 186, 194, 202, 210, 220, 230, 240], costs: [20, 45, 85, 140, 220, 320, 450, 600] },
-  { id: 'stamina', values: [35, 38, 41, 44, 47, 50, 54, 58, 62], costs: [15, 35, 70, 120, 190, 290, 410, 560] },
+  // From level 5 on the prices climb steeply: the late levels are a long-term goal, not a first-session sweep.
+  { id: 'blade', values: [650, 720, 790, 860, 930, 1000, 1080, 1160, 1240], costs: [12, 30, 60, 110, 400, 650, 950, 1300] },
+  { id: 'speed', values: [170, 178, 186, 194, 202, 210, 220, 230, 240], costs: [20, 45, 85, 140, 480, 720, 1000, 1400] },
+  { id: 'stamina', values: [35, 38, 41, 44, 47, 50, 54, 58, 62], costs: [15, 35, 70, 120, 420, 680, 980, 1350] },
 ]
 
 export function upgradeById(id: UpgradeId): UpgradeConfig {
@@ -238,32 +257,32 @@ const mission = (lake: LakeId, kind: MissionKind, target: number, reward: number
   ...(item ? { item } : {}),
 })
 
-/** Three per lake; any two unlock the next lake, all three earn the lake's outfit. */
+/** Three per lake, all about how the player skates (the coins are the lake's stars). Two of them and two stars open the next lake; all three earn the lake's outfit. */
 export const MISSIONS: readonly MissionConfig[] = [
   mission('pond', 'bestLoop', 6, 10),
-  mission('pond', 'runCoins', 85, 15),
   mission('pond', 'streak', 3, 15),
+  mission('pond', 'loops', 6, 15),
   mission('mountain', 'bestLoop', 8, 20),
   mission('mountain', 'streak', 4, 20),
-  mission('mountain', 'runCoins', 160, 25),
+  mission('mountain', 'cleanLoops', 4, 25),
   mission('forest', 'catch', 5, 25, 'amber'),
-  mission('forest', 'loops', 9, 25),
-  mission('forest', 'runCoins', 230, 30),
+  mission('forest', 'loops', 7, 25),
+  mission('forest', 'bestLoop', 9, 30),
   mission('fjord', 'catch', 2, 30, 'fish'),
   mission('fjord', 'bestLoop', 10, 35),
-  mission('fjord', 'runCoins', 300, 35),
+  mission('fjord', 'streak', 4, 35),
   mission('glacier', 'catch', 12, 35, 'gem'),
   mission('glacier', 'cleanLoops', 5, 40),
-  mission('glacier', 'runCoins', 330, 40),
-  mission('canal', 'loops', 11, 45),
+  mission('glacier', 'bestLoop', 10, 40),
+  mission('canal', 'loops', 9, 45),
   mission('canal', 'streak', 4, 45),
-  mission('canal', 'runCoins', 380, 50),
+  mission('canal', 'catch', 4, 50, 'amber'),
   mission('aurora', 'catch', 3, 50, 'orb'),
   mission('aurora', 'bestLoop', 10, 55),
-  mission('aurora', 'runCoins', 400, 55),
-  mission('crater', 'cleanLoops', 5, 60),
+  mission('aurora', 'cleanLoops', 4, 55),
+  mission('crater', 'cleanLoops', 4, 60),
   mission('crater', 'catch', 2, 60, 'fish'),
-  mission('crater', 'runCoins', 480, 80),
+  mission('crater', 'bestLoop', 12, 80),
 ]
 
 export type MissionId = (typeof MISSIONS)[number]['id']
@@ -278,8 +297,17 @@ export function lakeMissions(lake: LakeId): MissionConfig[] {
   return MISSIONS.filter((m) => m.lake === lake)
 }
 
-/** Missions needed on the previous lake to open the next one. */
+/** Missions and stars needed on the previous lake to open the next one. */
 export const MISSIONS_TO_UNLOCK = 2
+export const STARS_TO_UNLOCK = 2
+
+/** How many of the best runs on a lake add up to its score. */
+export const SCORED_RUNS = 3
+
+/** Stars (0–3) a lake score earns. */
+export function starsFor(lake: LakeConfig, score: number): number {
+  return lake.stars.filter((needed) => score >= needed).length
+}
 
 /** Frozen relics for the album: three hidden on each lake. The id doubles as the Lucide glyph name. */
 export const RELICS: Record<LakeId, readonly [string, string, string]> = {
@@ -319,6 +347,33 @@ export const OUTFITS: readonly OutfitConfig[] = [
   { id: 'aurora', coat: ['#2a5a6c', '#1a1440'], hat: '#b9a3ff', scarf: '#6effc8', unlock: { lake: 'aurora' } },
   { id: 'gilded', coat: ['#f3d27a', '#9c6a14'], hat: '#fff6d8', scarf: '#fff6d8', unlock: { album: true } },
 ]
+
+export type TrailId = 'frost' | 'mint' | 'ember' | 'rose' | 'aurora' | 'sun' | 'violet' | 'prism'
+
+export interface TrailConfig {
+  id: TrailId
+  /** Blade trail colour at no streak, at a streak of 2 and at a streak of 4 or more. */
+  colors: readonly [string, string, string]
+  cost: number
+}
+
+/** Blade trails: the long-term coin sink once the upgrades run out. */
+export const TRAILS: readonly TrailConfig[] = [
+  { id: 'frost', colors: ['#7ee8ff', '#b9a3ff', '#ffd86b'], cost: 0 },
+  { id: 'mint', colors: ['#6effc8', '#7ee8ff', '#fff2a8'], cost: 350 },
+  { id: 'ember', colors: ['#ff9b3d', '#ff6b4a', '#ffd86b'], cost: 600 },
+  { id: 'rose', colors: ['#ff8fc8', '#d79bff', '#ffe0f0'], cost: 900 },
+  { id: 'aurora', colors: ['#6effc8', '#b9a3ff', '#ff8fc8'], cost: 1300 },
+  { id: 'sun', colors: ['#ffd86b', '#ffb347', '#fff6d8'], cost: 1800 },
+  { id: 'violet', colors: ['#9d8bff', '#c77dff', '#7ee8ff'], cost: 2400 },
+  { id: 'prism', colors: ['#ff6b6b', '#ffd86b', '#6effc8'], cost: 3200 },
+]
+
+export function trailById(id: TrailId): TrailConfig {
+  const found = TRAILS.find((x) => x.id === id)
+  if (!found) throw new Error(`Unknown trail ${id}`)
+  return found
+}
 
 export function outfitById(id: OutfitId): OutfitConfig {
   const found = OUTFITS.find((o) => o.id === id)
