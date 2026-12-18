@@ -536,10 +536,10 @@ export class LakeWorld {
     this.relic.visible = true
     this.relic.position.set(x, lift, z)
     const cube = this.relic.children[1]
-    cube.scale.setScalar(r * 1.7)
+    cube.scale.setScalar(r * 2.2)
     cube.rotation.set(0.25, now * 0.6, 0.12)
     // The glyph faces the camera inside the turning cube.
-    this.relicGlyph.scale.setScalar(r * 1.5)
+    this.relicGlyph.scale.setScalar(r * 2)
     this.relicGlyph.rotation.set(CAMERA_PITCH - Math.PI / 2, 0, -0.18)
   }
 

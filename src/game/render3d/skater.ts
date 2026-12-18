@@ -137,7 +137,7 @@ export class SkaterModel {
   pose(stride: number, turning: number, now: number, fallen: number): void {
     const s = Math.sin(stride)
     const c = Math.cos(stride)
-    // Lean into the turn: the figure faces +Z, so a left turn (negative) rolls towards +X... the inside of the curve.
+    // Lean into the turn: a positive roll about the forward axis tips the head to the figure's right, the inside of a right turn.
     this.lean.rotation.set(fallen > 0 ? 1.25 * Math.min(1, fallen * 3) : 0, 0, turning * 0.34)
     this.torso.rotation.set(0.24 + Math.abs(turning) * 0.08, 0, 0)
     this.head.rotation.set(-0.42, turning * 0.25, 0)

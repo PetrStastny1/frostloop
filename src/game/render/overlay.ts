@@ -438,8 +438,14 @@ function drawEffects(ctx: CanvasRenderingContext2D, p: Projection, fx: Fx): void
       ctx.restore()
     } else {
       ctx.beginPath()
-      ctx.arc(at.x, at.y, Math.max(0.8, size * (particle.kind === 'bubble' ? 1 + (1 - k) : k + 0.3)), 0, Math.PI * 2)
+      ctx.arc(at.x, at.y, Math.max(1, size * (particle.kind === 'bubble' ? 1 + (1 - k) : k + 0.3)), 0, Math.PI * 2)
       ctx.fill()
+      // Snow and ice spray are white on white ice: a thin blue rim lets them read.
+      if (particle.kind === 'snow') {
+        ctx.strokeStyle = 'rgba(40, 90, 170, 0.5)'
+        ctx.lineWidth = 1
+        ctx.stroke()
+      }
     }
   }
   ctx.restore()
