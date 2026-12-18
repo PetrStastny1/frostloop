@@ -76,6 +76,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const TITLE_RESOLUTION = 0.75
 /** WebGL pixel ratio cap in a run; the 2D overlay of sparks and text stays sharp up to 2. */
 const WORLD_RATIO_CAP = 1.5
+/** Camera follow rate (1/s) on touch: quick enough that the skater stays near his spot at full speed. */
+const CAMERA_EASE = 6
 /** Vertical field of view: narrow, so the far side of the lake is not much smaller than the near side. */
 const CAMERA_FOV = 20
 
@@ -83,6 +85,7 @@ interface View {
   fit: CameraFit
   /** The camera this frame: the fit's base moved along the lake by the follow. */
   camera: Projection
+  tx: number
   tz: number
   /** Overlay canvas pixels per CSS px. */
   dpr: number
@@ -192,7 +195,10 @@ function fitView(state: RunState): View {
   canvas.height = Math.round(innerHeight * dpr)
   world?.setSize(innerWidth, innerHeight, worldRatio)
   const centre = fit.base.toScreen(state.setup.width / 2, state.setup.height / 2)
-  return { fit, camera: fit.base, tz: fit.base.pose.tz, dpr, itemScale: centre.scale < 0.9 ? 1.3 : 1 }
+  // Touch: start on the skater rather than easing over from the far shore.
+  const start = followTarget(fit, state.skater)
+  const camera = fit.base.withTarget(start.tz, start.tx)
+  return { fit, camera, tx: start.tx, tz: start.tz, dpr, itemScale: centre.scale < 0.9 ? 1.3 : 1 }
 }
 
 function createAttractRun(): RunState {
@@ -889,9 +895,12 @@ function frame(now: number): void {
   const shake = fx.shake()
   stage.style.transform = shake.x || shake.y ? `translate(${shake.x.toFixed(1)}px, ${shake.y.toFixed(1)}px) rotate(${shake.roll.toFixed(4)}rad)` : ''
   // The camera eases after the skater on touch screens; with the whole lake in view it holds still.
-  const follow = followTarget(view.fit, view.tz, run.skater)
-  view.tz += (follow - view.tz) * (1 - Math.exp(-realDt * 3.5))
-  view.camera = view.fit.base.withTarget(view.tz)
+  // Touch: it holds the skater a little above the middle, a short ease behind him.
+  const follow = followTarget(view.fit, run.skater)
+  const ease = 1 - Math.exp(-realDt * CAMERA_EASE)
+  view.tx += (follow.tx - view.tx) * ease
+  view.tz += (follow.tz - view.tz) * ease
+  view.camera = view.fit.base.withTarget(view.tz, view.tx)
   if (drawnFrames++ % 3 === 0) enclosed = enclosedBy(run)
   const trail = mode === 'title' ? TRAILS[0].colors : trailById(progress.trail).colors
   world?.render(run, view.camera, fx, now / 1000, { outfit: outfitById(progress.outfit), trail, enclosed, reduceMotion: reducedMotion.matches, itemScale: view.itemScale })

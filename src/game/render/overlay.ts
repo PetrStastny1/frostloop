@@ -217,16 +217,18 @@ function drawSteerCue(ctx: CanvasRenderingContext2D, p: Projection, run: RunStat
   const uy = dy / distance
   const drift = (now * 30) % CUE_GAP
   ctx.save()
-  ctx.shadowColor = 'rgba(16, 40, 90, 0.55)'
-  ctx.shadowBlur = 3
+  // White with a thin ink rim: readable on pale ice and on snow alike.
+  ctx.fillStyle = '#ffffff'
+  ctx.strokeStyle = 'rgba(18, 48, 96, 0.5)'
+  ctx.lineWidth = 1.2
   for (let d = CUE_START + drift; d < length - 8; d += CUE_GAP) {
-    const fade = Math.min(1, (d - CUE_START) / 12) * (1 - (d / length) * 0.45)
+    const fade = Math.min(1, (d - CUE_START) / 12) * (1 - (d / length) * 0.4)
     const at = p.toScreen(s.x + ux * d, s.y + uy * d, 1)
-    ctx.globalAlpha = 0.85 * fade
-    ctx.fillStyle = '#ffffff'
+    ctx.globalAlpha = 0.9 * fade
     ctx.beginPath()
-    ctx.arc(at.x, at.y, Math.max(1.6, 2.6 * at.scale), 0, Math.PI * 2)
+    ctx.arc(at.x, at.y, Math.max(2, 3 * at.scale), 0, Math.PI * 2)
     ctx.fill()
+    ctx.stroke()
   }
   // Chevron at the end, lying on the ice.
   const tip = { x: s.x + ux * length, y: s.y + uy * length }
@@ -235,15 +237,20 @@ function drawSteerCue(ctx: CanvasRenderingContext2D, p: Projection, run: RunStat
   const a = p.toScreen(tip.x - ux * back - uy * wing, tip.y - uy * back + ux * wing, 1)
   const b = p.toScreen(tip.x, tip.y, 1)
   const c = p.toScreen(tip.x - ux * back + uy * wing, tip.y - uy * back - ux * wing, 1)
-  ctx.globalAlpha = 0.9
-  ctx.strokeStyle = '#ffffff'
-  ctx.lineWidth = Math.max(2.2, 3.2 * b.scale)
+  const width = Math.max(2.4, 3.4 * b.scale)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.beginPath()
   ctx.moveTo(a.x, a.y)
   ctx.lineTo(b.x, b.y)
   ctx.lineTo(c.x, c.y)
+  ctx.globalAlpha = 0.45
+  ctx.strokeStyle = 'rgb(18, 48, 96)'
+  ctx.lineWidth = width + 2.4
+  ctx.stroke()
+  ctx.globalAlpha = 0.95
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = width
   ctx.stroke()
   ctx.restore()
 }

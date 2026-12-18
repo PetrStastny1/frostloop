@@ -83,8 +83,8 @@ export class Projection {
     return { x: this.eye[0] + dx * t + this.lakeWidth / 2, y: this.eye[2] + dz * t + this.lakeHeight / 2 }
   }
 
-  withTarget(tz: number): Projection {
-    return new Projection({ ...this.pose, tz }, { width: this.width, height: this.height }, { width: this.lakeWidth, height: this.lakeHeight })
+  withTarget(tz: number, tx = this.pose.tx): Projection {
+    return new Projection({ ...this.pose, tx, tz }, { width: this.width, height: this.height }, { width: this.lakeWidth, height: this.lakeHeight })
   }
 }
 
@@ -97,12 +97,21 @@ export interface Band {
 
 export interface CameraFit {
   base: Projection
-  /** Camera target range along Z; equal ends mean a still camera. */
+  /** Camera target range along Z and X; equal ends mean a still camera. */
   tzMin: number
   tzMax: number
-  /** Touch: the skater is kept between these screen heights (CSS px) while the lake allows it. */
-  followTop: number
-  followBottom: number
+  txMin: number
+  txMax: number
+  /**
+   * Touch: camera target minus the skater's 3D position that puts him on the anchor (a little above the middle
+   * of the screen). The camera carries him toward the finger, so he never reaches it.
+   */
+  offset: { x: number; z: number }
+}
+
+export interface CameraTarget {
+  tx: number
+  tz: number
 }
 
 export interface FitOptions {
@@ -112,20 +121,26 @@ export interface FitOptions {
   fov: number
   /** True: the whole lake stays in the band and the camera holds still (desktop, title). */
   whole: boolean
-  /** Touch: lowest screen height (fraction) for the skater, so the thumb below never covers them. */
-  followBottom?: number
-  followTop?: number
+  /** Touch: how much closer than the full-width fit the camera sits (1 = the whole width in view). */
+  zoom?: number
+  /** Touch: screen height (fraction) the skater is held at. */
+  anchor?: number
   /** Touch: highest the near edge of the lake rises (fraction) once the camera has run out of lake. */
   nearEdge?: number
   /** With `whole`: where spare height goes. Bottom leaves the sky and far shore room above the lake. */
   align?: 'centre' | 'bottom'
 }
 
-/** Touch follow band (fractions of the screen height) the skater is kept in while the lake allows it. */
-export const FOLLOW_TOP = 0.36
-export const FOLLOW_BOTTOM = 0.5
+/** Touch: the skater is held at this screen height (fraction), a little above the middle. */
+export const ANCHOR = 0.44
+/** Touch: camera this much closer than the full-width fit, so it can follow sideways as well. */
+export const TOUCH_ZOOM = 1.3
 /** At the near end of the lake the camera stops with the near edge this high, the thumb zone below it. */
 export const NEAR_EDGE = 0.62
+/** At the far end the camera stops with the far shore this low, so he is not driven up under a finger there either. */
+export const FAR_EDGE = 0.3
+/** Sideways the camera shows at most this share of the screen width of shore past a lake edge. */
+const SIDE_SHORE = 0.22
 
 /** Snowy shore kept in view past the lake edges, world units. */
 const SHORE = 6
@@ -164,7 +179,7 @@ export function fitCamera(options: FitOptions): CameraFit {
     if (ok) hi = mid
     else lo = mid
   }
-  const distance = hi
+  const distance = options.whole ? hi : hi / (options.zoom ?? TOUCH_ZOOM)
   // Moving the target towards the player (larger tz) moves everything up on screen.
   const yAt = (worldY: number) => (tz: number) => -make(distance, tz).toScreen(lake.width / 2, worldY).y
   const span = lake.height * 2
@@ -172,26 +187,29 @@ export function fitCamera(options: FitOptions): CameraFit {
   if (options.whole) {
     const nearAtBottom = solve(yAt(near), -(screen.height - band.bottom), -span, span)
     const tz = options.align === 'bottom' ? nearAtBottom : (farAtTop + nearAtBottom) / 2
-    return { base: make(distance, tz), tzMin: tz, tzMax: tz, followTop: 0, followBottom: screen.height }
+    return { base: make(distance, tz), tzMin: tz, tzMax: tz, txMin: 0, txMax: 0, offset: { x: 0, z: 0 } }
   }
-  // Hold-to-steer: the skater stays a little above the middle, so a thumb anywhere below or beside him gives a
-  // clear direction and the camera carries him on before he reaches it.
-  const followBottom = screen.height * (options.followBottom ?? FOLLOW_BOTTOM)
-  const followTop = Math.min(followBottom, Math.max(band.top + 40, screen.height * (options.followTop ?? FOLLOW_TOP)))
-  // The camera never shows more than the shore past the far edge, and stops once the near edge is at nearEdge.
-  const nearAtFollow = solve(yAt(near), -Math.max(followBottom, screen.height * (options.nearEdge ?? NEAR_EDGE)), -span, span)
-  // At rest the far shore sits under the HUD; the camera only ever moves on towards the player.
-  return { base: make(distance, farAtTop), tzMin: farAtTop, tzMax: Math.max(farAtTop, nearAtFollow), followTop, followBottom }
+  // Hold-to-steer: the skater stays a little above the middle, so a thumb anywhere gives a clear direction and the
+  // camera carries him toward it. Moving the camera moves everything on screen alike, so one offset does it.
+  const rest = make(distance, 0)
+  const anchorY = screen.height * (options.anchor ?? ANCHOR)
+  const under = rest.toWorld(screen.width / 2, anchorY)!
+  const offset = { x: -(under.x - lake.width / 2), z: -(under.y - lake.height / 2) }
+  // Far end: the far shore comes down to FAR_EDGE at most. Near end: the camera stops once the near edge is at nearEdge.
+  const farAtLimit = solve(yAt(far), -Math.max(band.top, Math.min(anchorY, screen.height * FAR_EDGE)), -span, span)
+  const nearAtLimit = solve(yAt(near), -Math.max(anchorY, screen.height * (options.nearEdge ?? NEAR_EDGE)), -span, span)
+  // Sideways: at the skater's row, no more than SIDE_SHORE of the width shows shore past either edge.
+  const left = rest.toWorld(0, anchorY)!
+  const right = rest.toWorld(screen.width, anchorY)!
+  const visible = right.x - left.x
+  const reach = Math.max(0, lake.width / 2 + SHORE - visible * (0.5 - SIDE_SHORE))
+  return { base: make(distance, farAtLimit), tzMin: farAtLimit, tzMax: Math.max(farAtLimit, nearAtLimit), txMin: -reach, txMax: reach, offset }
 }
 
-/** Camera target that keeps the skater between followTop and followBottom, within the fit's range. */
-export function followTarget(fit: CameraFit, current: number, skater: Vec): number {
-  if (fit.tzMin === fit.tzMax) return fit.tzMin
-  const reach = fit.base.lakeHeight
-  const negY = (tz: number) => -fit.base.withTarget(tz).toScreen(skater.x, skater.y).y
-  const y = -negY(current)
-  let next = current
-  if (y > fit.followBottom) next = solve(negY, -fit.followBottom, fit.tzMin - reach, fit.tzMax + reach)
-  else if (y < fit.followTop) next = solve(negY, -fit.followTop, fit.tzMin - reach, fit.tzMax + reach)
-  return Math.min(fit.tzMax, Math.max(fit.tzMin, next))
+/** Camera target that holds the skater on the anchor, within the fit's range (a still camera stays put). */
+export function followTarget(fit: CameraFit, skater: Vec): CameraTarget {
+  const lake = fit.base
+  const tx = skater.x - lake.lakeWidth / 2 + fit.offset.x
+  const tz = skater.y - lake.lakeHeight / 2 + fit.offset.z
+  return { tx: Math.min(fit.txMax, Math.max(fit.txMin, tx)), tz: Math.min(fit.tzMax, Math.max(fit.tzMin, tz)) }
 }
