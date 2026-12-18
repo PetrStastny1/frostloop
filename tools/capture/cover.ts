@@ -94,7 +94,7 @@ fx.popups[0].life = fx.popups[0].max * 0.6
 
 // A closer camera than in play: the loop and the skater fill the picture under the logo.
 const camera = new Projection(
-  { tx: cx - width / 2 + (portrait ? 0 : 10), tz: cy - height / 2 - (portrait ? 70 : 55), distance: portrait ? 1500 : 1050, pitch: CAMERA_PITCH, fov: 20 },
+  { tx: cx - width / 2 + (portrait ? 0 : W === H ? 45 : 10), tz: cy - height / 2 - (portrait ? 70 : 55), distance: portrait ? 1500 : 1050, pitch: CAMERA_PITCH, fov: 20 },
   { width: W, height: H },
   { width, height },
 )

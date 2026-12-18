@@ -12,13 +12,13 @@ mkdirSync(covers, { recursive: true })
 mkdirSync(videos, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' })
 
-for (const [name, w, h] of [
+for (const [name, w, h] of (process.env.SKIP_COVERS ? [] : [
   ['cover-1920x1080', 1920, 1080],
   ['cover-800x1200', 800, 1200],
   ['cover-800x800', 800, 800],
   // Larger renders used as the first video frames.
   ['frame-1080x1620', 1080, 1620],
-] as const) {
+] as const)) {
   const page = await browser.newPage({ viewport: { width: w, height: h } })
   await page.goto(`${base}/tools/capture/cover.html?w=${w}&h=${h}`)
   await page.waitForSelector('body[data-ready]')
@@ -32,6 +32,10 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
   rmSync(frames, { recursive: true, force: true })
   mkdirSync(frames, { recursive: true })
   await page.addInitScript((save) => localStorage.setItem('smycka.progress.v1', save), seededProgress(process.env.LAKE ?? 'fjord', { upgrades: { blade: 5, speed: 3, stamina: 8 } }))
+  page.on('console', (m) => {
+    if (m.type() === 'error') console.log('console:', m.text())
+  })
+  page.on('pageerror', (e) => console.log('pageerror:', e.message))
   await page.goto(`${base}/?autoplay&manual`)
   await page.waitForFunction(() => 'captureFrame' in window)
   const t0 = await page.evaluate(() => performance.now())
@@ -40,7 +44,8 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
   await page.getByTestId('play').click()
   for (let i = 1; i <= seconds * 30; i++) {
     await step(t0 + (i * 1000) / 30)
-    await page.screenshot({ path: `${frames}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92 })
+    // Software WebGL on a machine without a GPU can stall for a while; the frame clock waits for it.
+    await page.screenshot({ path: `${frames}/${String(i).padStart(4, '0')}.jpg`, type: 'jpeg', quality: 92, timeout: 180_000 })
   }
 }
 
@@ -66,5 +71,5 @@ for (const [name, viewport, dpr, cover, touch] of [
     `${videos}/${name}.mp4`,
   ])
 }
-rmSync(`${covers}/frame-1080x1620.png`, { force: true })
+if (!process.env.KEEP_FRAME) rmSync(`${covers}/frame-1080x1620.png`, { force: true })
 await browser.close()
