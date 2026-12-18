@@ -1,10 +1,10 @@
-export type ItemKind = 'coin' | 'gem' | 'fish'
-export type LakeId = 'pond' | 'mountain' | 'fjord'
+export type ItemKind = 'coin' | 'gem' | 'amber' | 'orb' | 'fish' | 'relic'
+export type LakeId = 'pond' | 'mountain' | 'forest' | 'fjord' | 'glacier' | 'canal' | 'aurora' | 'crater'
 export type UpgradeId = 'blade' | 'speed' | 'stamina'
-export type MissionId = 'pond-loop5' | 'pond-earn40' | 'mountain-loop8' | 'mountain-streak4' | 'fjord-fish3' | 'fjord-loop10'
+export type HazardKind = 'snowball' | 'stone' | 'puck'
 
-export const ITEM_VALUE: Record<ItemKind, number> = { coin: 1, gem: 3, fish: 8 }
-export const ITEM_RADIUS: Record<ItemKind, number> = { coin: 11, gem: 12, fish: 16 }
+export const ITEM_VALUE: Record<ItemKind, number> = { coin: 1, gem: 3, amber: 4, orb: 5, fish: 8, relic: 10 }
+export const ITEM_RADIUS: Record<ItemKind, number> = { coin: 11, gem: 12, amber: 12, orb: 13, fish: 16, relic: 15 }
 
 /** World short side in units; the long side follows the screen aspect. */
 export const WORLD_SHORT = 500
@@ -16,6 +16,8 @@ export const TRAIL_SPACING = 7
 export const CATCH_MARGIN = 8
 export const FALL_SECONDS = 1.5
 export const FIRST_RUN_SECONDS = 30
+/** Speed factor while skating through a snowdrift. */
+export const DRIFT_SLOW = 0.55
 
 export function multiplierFor(itemCount: number): number {
   if (itemCount >= 10) return 5
@@ -25,68 +27,168 @@ export function multiplierFor(itemCount: number): number {
 }
 
 export interface HazardSpec {
-  kind: 'snowball' | 'stone'
+  kind: HazardKind
   radius: number
   speed: number
   /** Seconds into the run when it appears. */
   appearsAt: number
 }
 
+export interface WindSpec {
+  /** Seconds between gust starts. */
+  every: number
+  /** Seconds a gust blows. */
+  duration: number
+  /** Units per second the gust pushes the skater and rolling hazards. */
+  strength: number
+}
+
 export interface LakeConfig {
   id: LakeId
   itemTarget: number
   clusterSize: readonly [number, number]
-  gemChance: number
+  /** Chance per cluster item to be something other than a coin. */
+  mix: Partial<Record<'gem' | 'amber', number>>
+  /** Free-moving treasures: golden fish under the ice, aurora orbs drifting above it. */
   fish: number
+  orbs: number
+  /** Static thin ice at the start of the run. */
   cracks: number
+  /** Chance that a new cluster comes with a crack just outside its tightest circle. */
+  edgeCrackChance: number
+  drifts: number
+  holes: number
+  wind: WindSpec | null
   hazards: readonly HazardSpec[]
-  missions: readonly [MissionId, MissionId]
-  /** Lake whose both missions unlock this one. */
   unlockedBy: LakeId | null
 }
+
+const snowball = (appearsAt: number, speed: number, radius = 16): HazardSpec => ({ kind: 'snowball', radius, speed, appearsAt })
 
 export const LAKES: readonly LakeConfig[] = [
   {
     id: 'pond',
     itemTarget: 16,
     clusterSize: [4, 7],
-    gemChance: 0.12,
+    mix: { gem: 0.12 },
     fish: 0,
+    orbs: 0,
     cracks: 0,
-    hazards: [
-      { kind: 'snowball', radius: 16, speed: 55, appearsAt: 8 },
-      { kind: 'snowball', radius: 16, speed: 60, appearsAt: 22 },
-    ],
-    missions: ['pond-loop5', 'pond-earn40'],
+    edgeCrackChance: 0,
+    drifts: 0,
+    holes: 0,
+    wind: null,
+    hazards: [snowball(8, 55), snowball(22, 60)],
     unlockedBy: null,
   },
   {
     id: 'mountain',
-    itemTarget: 18,
-    clusterSize: [5, 9],
-    gemChance: 0.2,
+    itemTarget: 17,
+    clusterSize: [5, 8],
+    mix: { gem: 0.2 },
     fish: 0,
-    cracks: 5,
-    hazards: [
-      { kind: 'snowball', radius: 16, speed: 65, appearsAt: 3 },
-      { kind: 'snowball', radius: 18, speed: 70, appearsAt: 15 },
-    ],
-    missions: ['mountain-loop8', 'mountain-streak4'],
+    orbs: 0,
+    cracks: 2,
+    edgeCrackChance: 0.45,
+    drifts: 0,
+    holes: 0,
+    wind: null,
+    hazards: [snowball(4, 62), snowball(16, 68, 18)],
     unlockedBy: 'pond',
   },
   {
-    id: 'fjord',
-    itemTarget: 18,
-    clusterSize: [6, 11],
-    gemChance: 0.25,
-    fish: 4,
-    cracks: 4,
-    hazards: [
-      { kind: 'snowball', radius: 16, speed: 70, appearsAt: 3 },
-      { kind: 'stone', radius: 14, speed: 125, appearsAt: 12 },
-    ],
-    missions: ['fjord-fish3', 'fjord-loop10'],
+    id: 'forest',
+    itemTarget: 17,
+    clusterSize: [5, 8],
+    mix: { gem: 0.1, amber: 0.16 },
+    fish: 0,
+    orbs: 0,
+    cracks: 0,
+    edgeCrackChance: 0.2,
+    drifts: 4,
+    holes: 0,
+    wind: null,
+    hazards: [snowball(4, 64), snowball(14, 66), snowball(26, 70)],
     unlockedBy: 'mountain',
+  },
+  {
+    id: 'fjord',
+    itemTarget: 16,
+    clusterSize: [6, 10],
+    mix: { gem: 0.2 },
+    fish: 3,
+    orbs: 0,
+    cracks: 2,
+    edgeCrackChance: 0.3,
+    drifts: 0,
+    holes: 0,
+    wind: null,
+    hazards: [snowball(3, 70), { kind: 'stone', radius: 14, speed: 125, appearsAt: 12 }],
+    unlockedBy: 'forest',
+  },
+  {
+    id: 'glacier',
+    itemTarget: 17,
+    clusterSize: [6, 9],
+    mix: { gem: 0.38 },
+    fish: 0,
+    orbs: 0,
+    cracks: 1,
+    edgeCrackChance: 0.3,
+    drifts: 0,
+    holes: 0,
+    wind: { every: 9, duration: 3, strength: 70 },
+    hazards: [snowball(3, 70, 18), snowball(15, 74)],
+    unlockedBy: 'fjord',
+  },
+  {
+    id: 'canal',
+    itemTarget: 17,
+    clusterSize: [6, 10],
+    mix: { gem: 0.16, amber: 0.12 },
+    fish: 0,
+    orbs: 0,
+    cracks: 0,
+    edgeCrackChance: 0.25,
+    drifts: 0,
+    holes: 2,
+    wind: null,
+    hazards: [
+      { kind: 'puck', radius: 9, speed: 135, appearsAt: 5 },
+      { kind: 'puck', radius: 9, speed: 140, appearsAt: 18 },
+      snowball(24, 70),
+    ],
+    unlockedBy: 'glacier',
+  },
+  {
+    id: 'aurora',
+    itemTarget: 15,
+    clusterSize: [6, 10],
+    mix: { gem: 0.22 },
+    fish: 0,
+    orbs: 4,
+    cracks: 1,
+    edgeCrackChance: 0.3,
+    drifts: 2,
+    holes: 2,
+    wind: null,
+    hazards: [snowball(3, 72), { kind: 'stone', radius: 14, speed: 130, appearsAt: 14 }],
+    unlockedBy: 'canal',
+  },
+  {
+    id: 'crater',
+    itemTarget: 16,
+    clusterSize: [7, 11],
+    mix: { gem: 0.22, amber: 0.1 },
+    fish: 2,
+    orbs: 2,
+    cracks: 2,
+    edgeCrackChance: 0.35,
+    drifts: 0,
+    holes: 2,
+    wind: { every: 11, duration: 2.5, strength: 60 },
+    hazards: [snowball(3, 74), { kind: 'stone', radius: 14, speed: 130, appearsAt: 10 }],
+    unlockedBy: 'aurora',
   },
 ]
 
@@ -104,9 +206,9 @@ export interface UpgradeConfig {
 }
 
 export const UPGRADES: readonly UpgradeConfig[] = [
-  { id: 'blade', values: [520, 620, 720, 830, 940, 1060], costs: [15, 40, 80, 140, 220] },
-  { id: 'speed', values: [170, 184, 198, 212, 226, 240], costs: [20, 45, 85, 145, 230] },
-  { id: 'stamina', values: [35, 40, 45, 50, 55, 60], costs: [15, 40, 80, 140, 220] },
+  { id: 'blade', values: [650, 720, 790, 860, 930, 1000, 1080, 1160, 1240], costs: [12, 30, 60, 110, 180, 280, 400, 560] },
+  { id: 'speed', values: [170, 178, 186, 194, 202, 210, 220, 230, 240], costs: [20, 45, 85, 140, 220, 320, 450, 600] },
+  { id: 'stamina', values: [35, 38, 41, 44, 47, 50, 54, 58, 62], costs: [15, 35, 70, 120, 190, 290, 410, 560] },
 ]
 
 export function upgradeById(id: UpgradeId): UpgradeConfig {
@@ -115,17 +217,111 @@ export function upgradeById(id: UpgradeId): UpgradeConfig {
   return upgrade
 }
 
+export type MissionKind = 'bestLoop' | 'runCoins' | 'streak' | 'loops' | 'cleanLoops' | 'catch'
+
 export interface MissionConfig {
-  id: MissionId
-  kind: 'bestLoop' | 'runCoins' | 'streak' | 'fish'
+  id: string
+  lake: LakeId
+  kind: MissionKind
   target: number
+  /** For 'catch' missions: which treasure counts. */
+  item?: ItemKind
+  reward: number
 }
 
+const mission = (lake: LakeId, kind: MissionKind, target: number, reward: number, item?: ItemKind): MissionConfig => ({
+  id: `${lake}-${kind === 'catch' ? item : kind}${target}`,
+  lake,
+  kind,
+  target,
+  reward,
+  ...(item ? { item } : {}),
+})
+
+/** Three per lake; any two unlock the next lake, all three earn the lake's outfit. */
 export const MISSIONS: readonly MissionConfig[] = [
-  { id: 'pond-loop5', kind: 'bestLoop', target: 5 },
-  { id: 'pond-earn40', kind: 'runCoins', target: 40 },
-  { id: 'mountain-loop8', kind: 'bestLoop', target: 8 },
-  { id: 'mountain-streak4', kind: 'streak', target: 4 },
-  { id: 'fjord-fish3', kind: 'fish', target: 3 },
-  { id: 'fjord-loop10', kind: 'bestLoop', target: 10 },
+  mission('pond', 'bestLoop', 6, 10),
+  mission('pond', 'runCoins', 70, 15),
+  mission('pond', 'streak', 3, 15),
+  mission('mountain', 'bestLoop', 8, 20),
+  mission('mountain', 'streak', 4, 20),
+  mission('mountain', 'runCoins', 130, 25),
+  mission('forest', 'catch', 5, 25, 'amber'),
+  mission('forest', 'loops', 9, 25),
+  mission('forest', 'runCoins', 190, 30),
+  mission('fjord', 'catch', 2, 30, 'fish'),
+  mission('fjord', 'bestLoop', 10, 35),
+  mission('fjord', 'runCoins', 240, 35),
+  mission('glacier', 'catch', 12, 35, 'gem'),
+  mission('glacier', 'cleanLoops', 5, 40),
+  mission('glacier', 'runCoins', 270, 40),
+  mission('canal', 'loops', 11, 45),
+  mission('canal', 'streak', 4, 45),
+  mission('canal', 'runCoins', 290, 50),
+  mission('aurora', 'catch', 3, 50, 'orb'),
+  mission('aurora', 'bestLoop', 10, 55),
+  mission('aurora', 'runCoins', 310, 55),
+  mission('crater', 'cleanLoops', 5, 60),
+  mission('crater', 'catch', 2, 60, 'fish'),
+  mission('crater', 'runCoins', 380, 80),
 ]
+
+export type MissionId = (typeof MISSIONS)[number]['id']
+
+export function missionById(id: string): MissionConfig {
+  const found = MISSIONS.find((m) => m.id === id)
+  if (!found) throw new Error(`Unknown mission ${id}`)
+  return found
+}
+
+export function lakeMissions(lake: LakeId): MissionConfig[] {
+  return MISSIONS.filter((m) => m.lake === lake)
+}
+
+/** Missions needed on the previous lake to open the next one. */
+export const MISSIONS_TO_UNLOCK = 2
+
+/** Frozen relics for the album: three hidden on each lake. The id doubles as the Lucide glyph name. */
+export const RELICS: Record<LakeId, readonly [string, string, string]> = {
+  pond: ['key-round', 'bell', 'coffee'],
+  mountain: ['compass', 'tent', 'mountain-snow'],
+  forest: ['feather', 'leaf', 'trees'],
+  fjord: ['anchor', 'ship-wheel', 'fish'],
+  glacier: ['telescope', 'snowflake', 'gem'],
+  canal: ['lamp', 'watch', 'bike'],
+  aurora: ['moon-star', 'sparkles', 'orbit'],
+  crater: ['crown', 'medal', 'hourglass'],
+}
+
+export const ALL_RELICS: readonly string[] = Object.values(RELICS).flat()
+
+/** Seconds into a run when the lake's next relic surfaces, if the player still lacks one. */
+export const RELIC_APPEARS_AT = 7
+
+export type OutfitId = 'classic' | 'pine' | 'arctic' | 'ember' | 'plum' | 'midnight' | 'aurora' | 'gilded'
+
+export interface OutfitConfig {
+  id: OutfitId
+  coat: readonly [string, string]
+  hat: string
+  scarf: string
+  /** How it is earned: bought for coins, all three missions of a lake, or the full album. */
+  unlock: { coins: number } | { lake: LakeId } | { album: true }
+}
+
+export const OUTFITS: readonly OutfitConfig[] = [
+  { id: 'classic', coat: ['#4d6b8c', '#14233a'], hat: '#f2ede6', scarf: '#ff6b4a', unlock: { coins: 0 } },
+  { id: 'pine', coat: ['#4f7a62', '#16302a'], hat: '#efe6d2', scarf: '#e8b04a', unlock: { coins: 120 } },
+  { id: 'arctic', coat: ['#eef4fa', '#9fb4c8'], hat: '#7ee8ff', scarf: '#3f7fd6', unlock: { lake: 'mountain' } },
+  { id: 'ember', coat: ['#3a3a42', '#121216'], hat: '#ff9b3d', scarf: '#ff9b3d', unlock: { coins: 260 } },
+  { id: 'plum', coat: ['#6d4f8c', '#2a1840'], hat: '#ffd86b', scarf: '#ffd86b', unlock: { lake: 'fjord' } },
+  { id: 'midnight', coat: ['#1f2a36', '#05080c'], hat: '#7ee8ff', scarf: '#2fd3c2', unlock: { coins: 480 } },
+  { id: 'aurora', coat: ['#2a5a6c', '#1a1440'], hat: '#b9a3ff', scarf: '#6effc8', unlock: { lake: 'aurora' } },
+  { id: 'gilded', coat: ['#f3d27a', '#9c6a14'], hat: '#fff6d8', scarf: '#fff6d8', unlock: { album: true } },
+]
+
+export function outfitById(id: OutfitId): OutfitConfig {
+  const found = OUTFITS.find((o) => o.id === id)
+  if (!found) throw new Error(`Unknown outfit ${id}`)
+  return found
+}

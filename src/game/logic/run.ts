@@ -1,12 +1,16 @@
 import {
   CATCH_MARGIN,
+  DRIFT_SLOW,
   FALL_SECONDS,
   ITEM_RADIUS,
   ITEM_VALUE,
+  RELIC_APPEARS_AT,
   SKATER_RADIUS,
   TRAIL_SPACING,
   TURN_RADIUS,
   multiplierFor,
+  type HazardKind,
+  type HazardSpec,
   type ItemKind,
   type LakeConfig,
 } from './config.ts'
@@ -23,6 +27,11 @@ const PASS_OVER_COOLDOWN = 1.5
 /** Opening clusters sit just outside the tightest circle, so they never overlap the waiting skater. */
 const OPENING_OFFSET = TURN_RADIUS + 10
 const OPENING_SPACING = 22
+/** Edge cracks sit outside the tightest circle around their cluster: a neat loop is safe, a sloppy one sinks. */
+const EDGE_CRACK_DISTANCE = [66, 76] as const
+const MAX_CRACKS = 6
+const CRACK_CLEARANCE = 85
+const WIND_WARNING = 1.2
 
 export interface SteerInput {
   left: boolean
@@ -37,11 +46,15 @@ export interface Item extends Vec {
   nudgedAt: number
   vx: number
   vy: number
+  /** Cluster the item was spawned in; -1 for single treasures. */
+  cluster: number
+  /** Album id for relics. */
+  relic?: string
 }
 
 export interface Hazard extends Vec {
   id: number
-  kind: 'snowball' | 'stone'
+  kind: HazardKind
   radius: number
   vx: number
   vy: number
@@ -53,6 +66,24 @@ export interface Crack extends Vec {
   radius: number
   /** Jagged outline relative to the centre, for rendering. */
   shape: Vec[]
+  /** Cluster it guards; the crack heals once that cluster is gone. -1 for cracks that stay all run. */
+  cluster: number
+  bornAt: number
+}
+
+/** Static round areas: snowdrifts slow the skater, open fishing holes trip them. */
+export interface Zone extends Vec {
+  id: number
+  kind: 'drift' | 'hole'
+  radius: number
+}
+
+export interface Gust {
+  angle: number
+  /** Sim time when the warning streaks start, the push starts and the push ends. */
+  warnAt: number
+  startAt: number
+  endAt: number
 }
 
 export interface Skater extends Vec {
@@ -60,6 +91,7 @@ export interface Skater extends Vec {
   speed: number
   fallenUntil: number
   turning: -1 | 0 | 1
+  inDrift: boolean
 }
 
 export interface RunSetup {
@@ -70,6 +102,8 @@ export interface RunSetup {
   trailLength: number
   speed: number
   seed: number
+  /** The lake's next missing album relic, or null when the album has all of this lake's relics. */
+  relic: string | null
 }
 
 export type RunEvent =
@@ -77,12 +111,14 @@ export type RunEvent =
   | { type: 'emptyLoop'; polygon: Vec[] }
   | { type: 'collapse'; polygon: Vec[]; items: Item[]; centre: Vec }
   | { type: 'trailBreak'; trail: Vec[]; at: Vec }
-  | { type: 'fall'; at: Vec }
+  | { type: 'fall'; at: Vec; cause: 'hazard' | 'hole' }
   | { type: 'nearMiss'; at: Vec }
   | { type: 'wall'; at: Vec }
   | { type: 'spawn'; items: Item[] }
   | { type: 'hazardIn'; hazard: Hazard }
   | { type: 'passOver'; item: Item }
+  | { type: 'relicIn'; item: Item }
+  | { type: 'gustWarn'; gust: Gust }
   | { type: 'end' }
 
 export interface RunState {
@@ -99,14 +135,26 @@ export interface RunState {
   hazards: Hazard[]
   pendingHazards: number
   cracks: Crack[]
+  zones: Zone[]
+  /** Cluster pairs where one bigger loop around both pays a higher multiplier. */
+  twins: [number, number][]
+  gust: Gust | null
+  nextGustAt: number
+  relicSpawned: boolean
   coins: number
   loops: number
   breaks: number
+  collapses: number
   streak: number
   bestStreak: number
   bestLoop: number
-  fishCaught: number
+  /** Loops closed before the first break or collapse. */
+  cleanLoops: number
+  clean: boolean
+  caught: Record<ItemKind, number>
+  relics: string[]
   nextId: number
+  nextCluster: number
   spawnCooldown: number
   /** Centres of the tightest left and right circles from the start, each holding an opening cluster. */
   openings: Vec[]
@@ -115,28 +163,38 @@ export interface RunState {
 
 export function createRun(setup: RunSetup): RunState {
   const random = createRng(setup.seed)
-  const { width, height } = setup
+  const { width, height, lake } = setup
   const state: RunState = {
     setup,
     started: false,
     time: 0,
     accumulator: 0,
     ended: false,
-    skater: { x: width / 2, y: height - 110, heading: -Math.PI / 2, speed: setup.speed, fallenUntil: 0, turning: 0 },
+    skater: { x: width / 2, y: height - 110, heading: -Math.PI / 2, speed: setup.speed, fallenUntil: 0, turning: 0, inDrift: false },
     trail: [],
     trailSpan: 0,
     items: [],
     hazards: [],
     pendingHazards: 0,
     cracks: [],
+    zones: [],
+    twins: [],
+    gust: null,
+    nextGustAt: lake.wind ? lake.wind.every * 0.7 : Infinity,
+    relicSpawned: false,
     coins: 0,
     loops: 0,
     breaks: 0,
+    collapses: 0,
     streak: 0,
     bestStreak: 0,
     bestLoop: 0,
-    fishCaught: 0,
+    cleanLoops: 0,
+    clean: true,
+    caught: { coin: 0, gem: 0, amber: 0, orb: 0, fish: 0, relic: 0 },
+    relics: [],
     nextId: 1,
+    nextCluster: 1,
     spawnCooldown: 0.8,
     openings: [
       { x: width / 2 - TURN_RADIUS, y: height - 110 },
@@ -145,14 +203,17 @@ export function createRun(setup: RunSetup): RunState {
     random,
   }
   state.trail.push({ x: state.skater.x, y: state.skater.y })
-  placeCracks(state)
+  for (let i = 0; i < lake.cracks; i++) placeCrack(state, findFreeSpot(state, 70, 170), -1)
+  for (let i = 0; i < lake.drifts; i++) placeZone(state, 'drift', 42 + random() * 14)
+  for (let i = 0; i < lake.holes; i++) placeZone(state, 'hole', 18 + random() * 4)
   // Whichever way the first hold turns, the tightest circle closes around a cluster: the first loop always pays.
   for (const [i, circle] of state.openings.entries()) {
     const side = i === 0 ? -1 : 1
     const centre = { x: state.skater.x + side * OPENING_OFFSET, y: circle.y }
     for (const item of spawnCluster(state, centre, 4, 'coin', OPENING_SPACING)) item.bornAt = -1
   }
-  for (let i = 0; i < setup.lake.fish; i++) spawnFish(state)
+  for (let i = 0; i < lake.fish; i++) spawnDrifter(state, 'fish')
+  for (let i = 0; i < lake.orbs; i++) spawnDrifter(state, 'orb')
   return state
 }
 
@@ -179,21 +240,48 @@ export function step(state: RunState, input: SteerInput, events: RunEvent[]): vo
     events.push({ type: 'end' })
     return
   }
+  updateGust(state, events)
   moveSkater(state, input, events)
   moveHazards(state, events)
-  moveFish(state)
+  moveDrifters(state)
+  healCracks(state)
   spawnItems(state, events)
+  spawnRelic(state, events)
+}
+
+/** Wind push in units per second right now; zero outside a gust. */
+export function windNow(state: RunState): Vec {
+  const gust = state.gust
+  const wind = state.setup.lake.wind
+  if (!gust || !wind || state.time < gust.startAt || state.time >= gust.endAt) return { x: 0, y: 0 }
+  // Ease in and out so the push never jerks the skater.
+  const k = Math.sin(((state.time - gust.startAt) / (gust.endAt - gust.startAt)) * Math.PI)
+  return { x: Math.cos(gust.angle) * wind.strength * k, y: Math.sin(gust.angle) * wind.strength * k }
+}
+
+function updateGust(state: RunState, events: RunEvent[]): void {
+  const wind = state.setup.lake.wind
+  if (!wind) return
+  if (state.gust && state.time >= state.gust.endAt) state.gust = null
+  if (!state.gust && state.time >= state.nextGustAt) {
+    const startAt = state.time + WIND_WARNING
+    state.gust = { angle: state.random() * Math.PI * 2, warnAt: state.time, startAt, endAt: startAt + wind.duration }
+    state.nextGustAt = state.time + wind.every
+    events.push({ type: 'gustWarn', gust: state.gust })
+  }
 }
 
 function moveSkater(state: RunState, input: SteerInput, events: RunEvent[]): void {
   const s = state.skater
   const { width, height } = state.setup
   const fallen = state.time < s.fallenUntil
-  const speed = fallen ? s.speed * 0.25 : s.speed
+  s.inDrift = state.zones.some((z) => z.kind === 'drift' && Math.hypot(z.x - s.x, z.y - s.y) < z.radius)
+  const speed = (fallen ? s.speed * 0.25 : s.speed) * (s.inDrift ? DRIFT_SLOW : 1)
   s.turning = fallen ? 0 : input.left === input.right ? 0 : input.left ? -1 : 1
   s.heading += (s.turning * s.speed * STEP) / TURN_RADIUS
-  s.x += Math.cos(s.heading) * speed * STEP
-  s.y += Math.sin(s.heading) * speed * STEP
+  const wind = windNow(state)
+  s.x += (Math.cos(s.heading) * speed + wind.x) * STEP
+  s.y += (Math.sin(s.heading) * speed + wind.y) * STEP
 
   let bounced = false
   if (s.x < SKATER_RADIUS || s.x > width - SKATER_RADIUS) {
@@ -209,6 +297,21 @@ function moveSkater(state: RunState, input: SteerInput, events: RunEvent[]): voi
   if (bounced) events.push({ type: 'wall', at: { x: s.x, y: s.y } })
 
   if (fallen) return
+  for (const hole of state.zones) {
+    if (hole.kind !== 'hole') continue
+    const d = Math.hypot(s.x - hole.x, s.y - hole.y)
+    // Grazing the rim is fine; only the skater's centre over the water trips them.
+    if (d >= hole.radius) continue
+    // Trip at the rim and slide back out, facing away from the water.
+    const away = Math.atan2(s.y - hole.y, s.x - hole.x)
+    s.x = hole.x + Math.cos(away) * (hole.radius + SKATER_RADIUS)
+    s.y = hole.y + Math.sin(away) * (hole.radius + SKATER_RADIUS)
+    s.heading = away
+    s.fallenUntil = state.time + FALL_SECONDS
+    events.push({ type: 'fall', at: { x: s.x, y: s.y }, cause: 'hole' })
+    breakTrail(state, events, { x: s.x, y: s.y })
+    return
+  }
   for (const item of state.items) {
     if (state.time - item.nudgedAt < PASS_OVER_COOLDOWN) continue
     if (Math.hypot(item.x - s.x, item.y - s.y) < SKATER_RADIUS + ITEM_RADIUS[item.kind]) {
@@ -241,15 +344,22 @@ function closeLoop(state: RunState, from: Vec, to: Vec, events: RunEvent[]): boo
   return false
 }
 
+/** Items a loop of this shape would take: any part inside, with a small margin for the player's aim. */
+export function itemsInside(items: readonly Item[], polygon: readonly Vec[]): Item[] {
+  return items.filter((item) => circleTouchesPolygon(item, ITEM_RADIUS[item.kind] + CATCH_MARGIN, polygon))
+}
+
 function resolveLoop(state: RunState, polygon: Vec[], events: RunEvent[]): void {
   const centre = polygonCentroid(polygon)
-  // An item counts when any part of it is inside, with a small margin for the player's aim.
-  const inside = state.items.filter((item) => circleTouchesPolygon(item, ITEM_RADIUS[item.kind] + CATCH_MARGIN, polygon))
+  const inside = itemsInside(state.items, polygon)
   const crackInside = state.cracks.some((crack) => pointInPolygon(crack, polygon))
   if (crackInside) {
     state.items = state.items.filter((item) => !inside.includes(item))
     state.streak = 0
+    state.collapses += 1
+    state.clean = false
     events.push({ type: 'collapse', polygon, items: inside, centre })
+    for (const item of inside) if (item.kind === 'fish' || item.kind === 'orb') spawnDrifter(state, item.kind)
     return
   }
   if (inside.length === 0) {
@@ -261,13 +371,16 @@ function resolveLoop(state: RunState, polygon: Vec[], events: RunEvent[]): void 
   state.items = state.items.filter((item) => !inside.includes(item))
   state.coins += gained
   state.loops += 1
+  if (state.clean) state.cleanLoops += 1
   state.streak += 1
   state.bestStreak = Math.max(state.bestStreak, state.streak)
   state.bestLoop = Math.max(state.bestLoop, inside.length)
   events.push({ type: 'loop', polygon, items: inside, multiplier, gained, centre, streak: state.streak })
-  const fishInside = inside.filter((item) => item.kind === 'fish').length
-  state.fishCaught += fishInside
-  for (let i = 0; i < fishInside; i++) spawnFish(state)
+  for (const item of inside) {
+    state.caught[item.kind] += 1
+    if (item.relic) state.relics.push(item.relic)
+    if (item.kind === 'fish' || item.kind === 'orb') spawnDrifter(state, item.kind)
+  }
 }
 
 function trimTrail(state: RunState): void {
@@ -285,6 +398,7 @@ function breakTrail(state: RunState, events: RunEvent[], at: Vec): void {
   state.trailSpan = 0
   state.streak = 0
   state.breaks += 1
+  state.clean = false
 }
 
 function moveHazards(state: RunState, events: RunEvent[]): void {
@@ -296,9 +410,12 @@ function moveHazards(state: RunState, events: RunEvent[]): void {
     events.push({ type: 'hazardIn', hazard })
   }
   const s = state.skater
+  const wind = windNow(state)
   for (const h of state.hazards) {
-    h.x += h.vx * STEP
-    h.y += h.vy * STEP
+    // Wind pushes rolling snowballs; heavy stones and low pucks keep their line.
+    const push = h.kind === 'snowball' ? 0.6 : 0
+    h.x += (h.vx + wind.x * push) * STEP
+    h.y += (h.vy + wind.y * push) * STEP
     if (h.x < h.radius || h.x > width - h.radius) h.vx = -h.vx
     if (h.y < h.radius || h.y > height - h.radius) h.vy = -h.vy
     h.x = Math.max(h.radius, Math.min(width - h.radius, h.x))
@@ -308,7 +425,7 @@ function moveHazards(state: RunState, events: RunEvent[]): void {
       s.fallenUntil = state.time + FALL_SECONDS
       h.vx = -h.vx
       h.vy = -h.vy
-      events.push({ type: 'fall', at: { x: s.x, y: s.y } })
+      events.push({ type: 'fall', at: { x: s.x, y: s.y }, cause: 'hazard' })
       breakTrail(state, events, { x: s.x, y: s.y })
       continue
     }
@@ -330,61 +447,105 @@ function nearestTrailDistance(trail: readonly Vec[], p: Vec): number {
   return best
 }
 
-function moveFish(state: RunState): void {
+function moveDrifters(state: RunState): void {
   const { width, height } = state.setup
-  for (const fish of state.items) {
-    if (fish.kind !== 'fish') continue
-    const turn = Math.sin(state.time * 0.7 + fish.id) * 0.6 * STEP
-    const vx = fish.vx * Math.cos(turn) - fish.vy * Math.sin(turn)
-    const vy = fish.vx * Math.sin(turn) + fish.vy * Math.cos(turn)
-    fish.vx = vx
-    fish.vy = vy
-    fish.x += fish.vx * STEP
-    fish.y += fish.vy * STEP
+  for (const item of state.items) {
+    if (item.kind !== 'fish' && item.kind !== 'orb') continue
+    const wander = item.kind === 'fish' ? 0.6 : 0.35
+    const turn = Math.sin(state.time * 0.7 + item.id) * wander * STEP
+    const vx = item.vx * Math.cos(turn) - item.vy * Math.sin(turn)
+    const vy = item.vx * Math.sin(turn) + item.vy * Math.cos(turn)
+    item.vx = vx
+    item.vy = vy
+    item.x += item.vx * STEP
+    item.y += item.vy * STEP
     const margin = 40
-    if (fish.x < margin || fish.x > width - margin) fish.vx = -fish.vx
-    if (fish.y < margin || fish.y > height - margin) fish.vy = -fish.vy
+    if (item.x < margin || item.x > width - margin) item.vx = -item.vx
+    if (item.y < margin || item.y > height - margin) item.vy = -item.vy
   }
+}
+
+/** Edge cracks heal once the cluster they guard has been taken or sunk. */
+function healCracks(state: RunState): void {
+  if (!state.cracks.some((c) => c.cluster >= 0)) return
+  const live = new Set(state.items.map((item) => item.cluster))
+  state.cracks = state.cracks.filter((c) => c.cluster < 0 || live.has(c.cluster))
 }
 
 function spawnItems(state: RunState, events: RunEvent[]): void {
   state.spawnCooldown -= STEP
   const lake = state.setup.lake
-  const loose = state.items.filter((item) => item.kind !== 'fish').length
+  const loose = state.items.filter((item) => item.cluster >= 0).length
   if (state.spawnCooldown > 0 || loose >= lake.itemTarget) return
   state.spawnCooldown = 0.9
   const [min, max] = lake.clusterSize
   const size = min + Math.floor(state.random() * (max - min + 1))
   const centre = findFreeSpot(state, 70, 150)
   const spawned = spawnCluster(state, centre, size, null)
+  const cluster = spawned[0].cluster
+  let twinAngle: number | null = null
   // Twin clusters: one bigger loop around both pays a higher multiplier, if the trail is long enough.
   if (state.random() < TWIN_CHANCE) {
     const angle = state.random() * Math.PI * 2
     const twin = { x: centre.x + Math.cos(angle) * TWIN_GAP, y: centre.y + Math.sin(angle) * TWIN_GAP }
     const { width, height } = state.setup
     const inside = twin.x > 60 && twin.x < width - 60 && twin.y > 60 && twin.y < height - 60
-    const clearOfCracks = state.cracks.every((c) => Math.hypot(c.x - twin.x, c.y - twin.y) >= 85)
-    if (inside && clearOfCracks) spawned.push(...spawnCluster(state, twin, 3 + Math.floor(state.random() * 3), null))
+    if (inside && spotIsClear(state, twin)) {
+      const twinItems = spawnCluster(state, twin, 3 + Math.floor(state.random() * 3), null)
+      spawned.push(...twinItems)
+      state.twins.push([cluster, twinItems[0].cluster])
+      twinAngle = angle
+    }
   }
-  if (spawned.length > 0) events.push({ type: 'spawn', items: spawned })
+  if (state.cracks.length < MAX_CRACKS && state.random() < lake.edgeCrackChance) {
+    // Beside the cluster, never between twins: the big loop must still be possible, just not sloppy.
+    const base = twinAngle === null ? state.random() * Math.PI * 2 : twinAngle + Math.PI
+    const angle = base + (state.random() - 0.5) * 1.2
+    const distance = EDGE_CRACK_DISTANCE[0] + state.random() * (EDGE_CRACK_DISTANCE[1] - EDGE_CRACK_DISTANCE[0])
+    placeCrack(state, { x: centre.x + Math.cos(angle) * distance, y: centre.y + Math.sin(angle) * distance }, cluster)
+  }
+  state.twins = state.twins.filter(([a, b]) => state.items.some((i) => i.cluster === a) && state.items.some((i) => i.cluster === b))
+  events.push({ type: 'spawn', items: spawned })
+}
+
+function spawnRelic(state: RunState, events: RunEvent[]): void {
+  const relic = state.setup.relic
+  if (relic === null || state.relicSpawned || state.time < RELIC_APPEARS_AT) return
+  state.relicSpawned = true
+  const spot = findFreeSpot(state, 80, 160)
+  const item: Item = { id: state.nextId++, kind: 'relic', x: spot.x, y: spot.y, vx: 0, vy: 0, bornAt: state.time, nudgedAt: -Infinity, cluster: -1, relic }
+  state.items.push(item)
+  events.push({ type: 'relicIn', item })
+}
+
+function pickKind(state: RunState): ItemKind {
+  const mix = state.setup.lake.mix
+  let roll = state.random()
+  for (const kind of ['gem', 'amber'] as const) {
+    const chance = mix[kind] ?? 0
+    if (roll < chance) return kind
+    roll -= chance
+  }
+  return 'coin'
 }
 
 function spawnCluster(state: RunState, centre: Vec, size: number, only: ItemKind | null, spacing = 26): Item[] {
   const spawned: Item[] = []
+  const cluster = state.nextCluster++
   for (let i = 0; i < size; i++) {
     // Sunflower layout keeps clusters round, so one loop can take all of them.
     const angle = i * 2.399963
     const distance = spacing * 0.62 * Math.sqrt(i + 0.4)
-    const kind: ItemKind = only ?? (state.random() < state.setup.lake.gemChance ? 'gem' : 'coin')
     const item: Item = {
       id: state.nextId++,
-      kind,
+      kind: only ?? pickKind(state),
       x: centre.x + Math.cos(angle) * distance,
       y: centre.y + Math.sin(angle) * distance,
       vx: 0,
       vy: 0,
       bornAt: state.time,
       nudgedAt: -Infinity,
+      cluster,
     }
     state.items.push(item)
     spawned.push(item)
@@ -392,22 +553,24 @@ function spawnCluster(state: RunState, centre: Vec, size: number, only: ItemKind
   return spawned
 }
 
-function spawnFish(state: RunState): void {
+function spawnDrifter(state: RunState, kind: 'fish' | 'orb'): void {
   const spot = findFreeSpot(state, 60, 120)
   const angle = state.random() * Math.PI * 2
+  const speed = kind === 'fish' ? 38 : 22
   state.items.push({
     id: state.nextId++,
-    kind: 'fish',
+    kind,
     x: spot.x,
     y: spot.y,
-    vx: Math.cos(angle) * 38,
-    vy: Math.sin(angle) * 38,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
     bornAt: state.time,
     nudgedAt: -Infinity,
+    cluster: -1,
   })
 }
 
-function spawnHazard(state: RunState, spec: LakeConfig['hazards'][number]): Hazard {
+function spawnHazard(state: RunState, spec: HazardSpec): Hazard {
   const { width, height } = state.setup
   const s = state.skater
   // Enter from the edge farthest from the skater, aimed across the lake.
@@ -429,19 +592,30 @@ function spawnHazard(state: RunState, spec: LakeConfig['hazards'][number]): Haza
   return hazard
 }
 
-function placeCracks(state: RunState): void {
+function placeCrack(state: RunState, at: Vec, cluster: number): void {
   const { width, height } = state.setup
-  for (let i = 0; i < state.setup.lake.cracks; i++) {
-    const spot = findFreeSpot(state, 70, 170)
-    const shape: Vec[] = []
-    const arms = 5 + Math.floor(state.random() * 3)
-    for (let a = 0; a < arms; a++) {
-      const angle = (a / arms) * Math.PI * 2 + state.random() * 0.5
-      const length = 14 + state.random() * 18
-      shape.push({ x: Math.cos(angle) * length, y: Math.sin(angle) * length })
-    }
-    state.cracks.push({ id: state.nextId++, x: Math.min(width - 50, spot.x), y: Math.min(height - 50, spot.y), radius: 16, shape })
+  const shape: Vec[] = []
+  const arms = 5 + Math.floor(state.random() * 3)
+  for (let a = 0; a < arms; a++) {
+    const angle = (a / arms) * Math.PI * 2 + state.random() * 0.5
+    const length = 14 + state.random() * 18
+    shape.push({ x: Math.cos(angle) * length, y: Math.sin(angle) * length })
   }
+  const x = Math.max(30, Math.min(width - 30, at.x))
+  const y = Math.max(30, Math.min(height - 30, at.y))
+  state.cracks.push({ id: state.nextId++, x, y, radius: 16, shape, cluster, bornAt: state.time })
+}
+
+function placeZone(state: RunState, kind: Zone['kind'], radius: number): void {
+  const spot = findFreeSpot(state, 80, 200)
+  state.zones.push({ id: state.nextId++, kind, radius, x: spot.x, y: spot.y })
+}
+
+function spotIsClear(state: RunState, p: Vec): boolean {
+  return (
+    state.cracks.every((c) => Math.hypot(c.x - p.x, c.y - p.y) >= CRACK_CLEARANCE) &&
+    state.zones.every((z) => Math.hypot(z.x - p.x, z.y - p.y) >= z.radius + 50)
+  )
 }
 
 function findFreeSpot(state: RunState, margin: number, awayFromSkater: number): Vec {
@@ -452,22 +626,17 @@ function findFreeSpot(state: RunState, margin: number, awayFromSkater: number): 
     const candidate = { x: margin + state.random() * (width - margin * 2), y: margin + state.random() * (height - margin * 2) }
     const fromSkater = Math.hypot(candidate.x - state.skater.x, candidate.y - state.skater.y)
     let crowd = Infinity
-    for (const other of [...state.items, ...state.cracks]) {
+    for (const other of [...state.items, ...state.cracks, ...state.zones]) {
       crowd = Math.min(crowd, Math.hypot(candidate.x - other.x, candidate.y - other.y))
     }
-    // A crack inside a cluster would make it uncatchable; near its edge it is a decision.
-    const crackTooClose = state.cracks.some((c) => Math.hypot(candidate.x - c.x, candidate.y - c.y) < 85)
-    const score = Math.min(crowd, 160) + (fromSkater > awayFromSkater ? 200 : 0) - (crackTooClose ? 1000 : 0)
+    // A crack or a hole inside a cluster would make it uncatchable; near its edge it is a decision.
+    const score = Math.min(crowd, 160) + (fromSkater > awayFromSkater ? 200 : 0) - (spotIsClear(state, candidate) ? 0 : 1000)
     if (score > bestScore) {
       bestScore = score
       best = candidate
     }
   }
   return best
-}
-
-export function itemRadius(item: Item): number {
-  return ITEM_RADIUS[item.kind]
 }
 
 /**
@@ -489,8 +658,10 @@ export function rotateWorld(state: RunState): void {
   state.setup = { ...state.setup, width: height, height: width }
   turnPoint(state.skater)
   state.skater.heading -= Math.PI / 2
+  if (state.gust) state.gust.angle -= Math.PI / 2
   for (const p of state.trail) turnPoint(p)
   for (const p of state.openings) turnPoint(p)
+  for (const zone of state.zones) turnPoint(zone)
   for (const item of state.items) {
     turnPoint(item)
     turnVelocity(item)

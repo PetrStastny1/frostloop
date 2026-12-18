@@ -35,8 +35,10 @@ function pickTarget(state: RunState): Vec | null {
     }
     const centre = { x: sumX / neighbours, y: sumY / neighbours }
     const crackNear = state.cracks.some((c) => Math.hypot(c.x - centre.x, c.y - centre.y) < TURN_RADIUS * 1.2)
+    // Holes near the circle trip the skater; a human would pick another cluster.
+    const holeNear = state.zones.some((z) => z.kind === 'hole' && Math.hypot(z.x - centre.x, z.y - centre.y) < TURN_RADIUS * 2 + z.radius)
     const distance = Math.hypot(centre.x - state.skater.x, centre.y - state.skater.y)
-    const score = (neighbours + worth) * 20 - distance * 0.25 - (crackNear ? 400 : 0)
+    const score = (neighbours + worth) * 20 - distance * 0.25 - (crackNear ? 400 : 0) - (holeNear ? 250 : 0)
     if (score > bestScore) {
       bestScore = score
       best = centre
@@ -57,6 +59,19 @@ export function botInput(state: RunState, memory: BotMemory, scheme: 'one-button
   }
   const target = memory.target
   if (!target) return { left: false, right: false }
+
+  // Swerve around an open hole straight ahead.
+  for (const z of state.zones) {
+    if (z.kind !== 'hole') continue
+    const hx = z.x - s.x
+    const hy = z.y - s.y
+    const along = hx * Math.cos(s.heading) + hy * Math.sin(s.heading)
+    const side = hx * Math.sin(s.heading) - hy * Math.cos(s.heading)
+    if (along > 0 && along < 120 && Math.abs(side) < z.radius + 14) {
+      memory.circling = 0
+      return side < 0 || scheme === 'one-button' ? { left: true, right: false } : { left: false, right: true }
+    }
+  }
 
   // Keep holding once a full circle has started, until the loop closes and the trail resets.
   if (memory.circling > 0) {

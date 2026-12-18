@@ -1,8 +1,8 @@
-import { defaultProgress, type Progress } from '../logic/progress.ts'
+import { migrate, defaultProgress, type Progress } from '../logic/progress.ts'
 
 const KEY = 'smycka.progress.v1'
 
-/** localStorage can throw in private mode or sandboxed iframes; the game then runs without saving. */
+/** localStorage can throw in private mode, sandboxed iframes or when full; the game then runs without saving. */
 function storage(): Storage | null {
   try {
     return globalThis.localStorage ?? null
@@ -11,28 +11,39 @@ function storage(): Storage | null {
   }
 }
 
-export function loadProgress(): Progress {
-  const raw = storage()?.getItem(KEY)
-  if (!raw) return defaultProgress()
-  const parsed = JSON.parse(raw) as Partial<Progress>
-  if (parsed.version !== 1) return defaultProgress()
-  const base = defaultProgress()
-  return { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings } } as Progress
-}
-
-export function saveProgress(progress: Progress): void {
-  storage()?.setItem(KEY, JSON.stringify(progress))
-}
-
 export function readJson<T>(key: string): T | null {
-  const raw = storage()?.getItem(key)
-  return raw ? (JSON.parse(raw) as T) : null
+  try {
+    const raw = storage()?.getItem(key)
+    return raw ? (JSON.parse(raw) as T) : null
+  } catch {
+    // Unreadable or corrupt entry: start fresh rather than refuse to load the game.
+    return null
+  }
 }
 
-export function writeJson(key: string, value: unknown): void {
-  storage()?.setItem(key, JSON.stringify(value))
+export function writeJson(key: string, value: unknown): boolean {
+  try {
+    storage()?.setItem(key, JSON.stringify(value))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function removeKey(key: string): void {
-  storage()?.removeItem(key)
+  try {
+    storage()?.removeItem(key)
+  } catch {
+    // Nothing stored, nothing to remove.
+  }
+}
+
+export function loadProgress(): Progress {
+  const raw = readJson<unknown>(KEY)
+  return raw === null ? defaultProgress() : migrate(raw)
+}
+
+/** Returns false when the browser refused to store the save (the run still counts in this session). */
+export function saveProgress(progress: Progress): boolean {
+  return writeJson(KEY, progress)
 }

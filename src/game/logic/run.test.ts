@@ -4,7 +4,7 @@ import { TURN_RADIUS, lakeById } from './config.ts'
 import { advance, createRun, rotateWorld, step, type Item, type RunEvent, type RunSetup, type RunState, type SteerInput } from './run.ts'
 
 function setup(overrides: Partial<RunSetup> = {}): RunSetup {
-  return { lake: lakeById('pond'), width: 600, height: 1000, duration: 30, trailLength: 900, speed: 170, seed: 7, ...overrides }
+  return { lake: lakeById('pond'), width: 600, height: 1000, duration: 30, trailLength: 900, speed: 170, seed: 7, relic: null, ...overrides }
 }
 
 const left: SteerInput = { left: true, right: false }
@@ -24,7 +24,7 @@ function started(s = setup()): RunState {
 }
 
 function coin(id: number, x: number, y: number): Item {
-  return { id, kind: 'coin', x, y, vx: 0, vy: 0, bornAt: 0, nudgedAt: -Infinity }
+  return { id, kind: 'coin', x, y, vx: 0, vy: 0, bornAt: 0, nudgedAt: -Infinity, cluster: 99 }
 }
 
 test('the run waits for the first steering input', () => {
@@ -68,7 +68,7 @@ test('an item counts when part of it is inside the loop, not only its centre', (
 
 test('a loop around a crack collapses and pays nothing', () => {
   const state = createRun(setup())
-  state.cracks.push({ id: 999, x: state.skater.x - TURN_RADIUS, y: state.skater.y, radius: 16, shape: [] })
+  state.cracks.push({ id: 999, x: state.skater.x - TURN_RADIUS, y: state.skater.y, radius: 16, shape: [], cluster: -1, bornAt: 0 })
   const events = runFor(state, 4, () => left)
   assert.ok(events.some((e) => e.type === 'collapse'))
   assert.equal(state.coins, 0)
@@ -137,4 +137,85 @@ test('same result at 60 Hz and 144 Hz frame rates', () => {
     return { coins: state.coins, loops: state.loops, x: state.skater.x.toFixed(3), y: state.skater.y.toFixed(3) }
   })
   assert.deepEqual(results[0], results[1])
+})
+
+test('a crack inside the loop sinks it even when only the loop edge passes near it', () => {
+  const state = createRun(setup())
+  // Centre 10 units inside the tightest circle edge: the catch margin helps treasures, never cracks.
+  state.cracks.push({ id: 998, x: state.skater.x - TURN_RADIUS - TURN_RADIUS + 10, y: state.skater.y, radius: 16, shape: [], cluster: -1, bornAt: 0 })
+  const events = runFor(state, 4, () => left)
+  assert.ok(events.some((e) => e.type === 'collapse'))
+  assert.ok(state.collapses >= 1)
+  assert.equal(state.cleanLoops, 0)
+})
+
+test('a crack just outside the tightest circle leaves a neat loop safe', () => {
+  const state = createRun(setup())
+  state.cracks.push({ id: 997, x: state.skater.x - TURN_RADIUS * 2 - 14, y: state.skater.y, radius: 16, shape: [], cluster: -1, bornAt: 0 })
+  const loop = runFor(state, 4, () => left).find((e) => e.type === 'loop')
+  assert.ok(loop && loop.type === 'loop' && loop.items.length === 4)
+})
+
+test('a loop that closes over only part of the trail catches only what it encloses', () => {
+  const state = started()
+  const far = coin(803, state.skater.x + 200, state.skater.y - 300)
+  state.items.push(far)
+  const loop = runFor(state, 4, () => left).find((e) => e.type === 'loop')
+  assert.ok(loop && loop.type === 'loop')
+  assert.ok(!loop.items.includes(far))
+  assert.ok(state.items.includes(far))
+})
+
+test('multipliers, values and caught counts add up', () => {
+  const state = createRun(setup())
+  const loop = runFor(state, 4, () => left).find((e) => e.type === 'loop')
+  assert.ok(loop && loop.type === 'loop')
+  assert.equal(state.caught.coin, 4)
+  assert.equal(loop.gained, 4 * 1 * 2)
+  assert.equal(state.cleanLoops, 1)
+})
+
+test('stepping into an open hole trips the skater and breaks the trail', () => {
+  const state = started()
+  state.zones.push({ id: 600, kind: 'hole', radius: 20, x: state.skater.x, y: state.skater.y - 60 })
+  const events = runFor(state, 1, () => straight)
+  const fall = events.find((e) => e.type === 'fall')
+  assert.ok(fall && fall.type === 'fall' && fall.cause === 'hole')
+  assert.equal(state.breaks, 1)
+})
+
+test('a snowdrift slows the skater while inside it', () => {
+  const plain = started()
+  const drifted = started()
+  drifted.zones.push({ id: 601, kind: 'drift', radius: 80, x: drifted.skater.x, y: drifted.skater.y - 60 })
+  runFor(plain, 0.5, () => straight)
+  runFor(drifted, 0.5, () => straight)
+  assert.ok(drifted.skater.y > plain.skater.y + 20, 'slower through the drift')
+})
+
+test('wind gusts are announced before they push', () => {
+  const state = started(setup({ lake: lakeById('glacier') }))
+  state.hazards = []
+  const events = runFor(state, 9, () => straight)
+  const warn = events.find((e) => e.type === 'gustWarn')
+  assert.ok(warn && warn.type === 'gustWarn')
+  assert.ok(warn.gust.startAt - warn.gust.warnAt >= 1)
+})
+
+test('the lake relic surfaces once and counts for the album when looped', () => {
+  const state = started(setup({ relic: 'bell' }))
+  const events = runFor(state, 8, () => straight)
+  const relics = events.filter((e) => e.type === 'relicIn')
+  assert.equal(relics.length, 1)
+  const relic = state.items.find((i) => i.kind === 'relic')
+  assert.ok(relic && relic.relic === 'bell')
+})
+
+test('runs with the same seed and input are identical', () => {
+  const play = () => {
+    const state = createRun(setup({ lake: lakeById('crater'), seed: 42 }))
+    runFor(state, 20, (t) => ({ left: Math.floor(t * 1.7) % 2 === 0, right: false }))
+    return [state.coins, state.loops, state.breaks, state.items.length, state.skater.x.toFixed(4)]
+  }
+  assert.deepEqual(play(), play())
 })

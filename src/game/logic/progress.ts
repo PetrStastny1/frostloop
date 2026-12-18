@@ -1,13 +1,22 @@
 import {
+  ALL_RELICS,
   FIRST_RUN_SECONDS,
   LAKES,
   MISSIONS,
+  MISSIONS_TO_UNLOCK,
+  OUTFITS,
+  RELICS,
   lakeById,
+  lakeMissions,
+  missionById,
+  outfitById,
   upgradeById,
+  type ItemKind,
   type LakeId,
-  type MissionId,
+  type OutfitId,
   type UpgradeId,
 } from './config.ts'
+import { dailyReward, previousDay, twistedLake, type DailyChallenge } from './daily.ts'
 import type { RunSetup, RunState } from './run.ts'
 
 export type ControlScheme = 'one-button' | 'two-halves'
@@ -21,14 +30,28 @@ export interface Settings {
   reduceFlash: boolean
 }
 
+export interface DailyRecord {
+  /** Day of the last daily attempt and the best score that day. */
+  day: string | null
+  best: number
+  /** Last day the target was reached, and how many days in a row up to it. */
+  lastDone: string | null
+  streak: number
+}
+
 export interface Progress {
-  version: 1
+  version: 2
   coins: number
   upgrades: Record<UpgradeId, number>
-  missions: MissionId[]
+  missions: string[]
   lake: LakeId
   runsPlayed: number
   bestRun: number
+  bestByLake: Partial<Record<LakeId, number>>
+  relics: string[]
+  outfit: OutfitId
+  outfits: OutfitId[]
+  daily: DailyRecord
   settings: Settings
 }
 
@@ -37,28 +60,45 @@ export interface RunSummary {
   coins: number
   loops: number
   breaks: number
+  collapses: number
   bestLoop: number
   bestStreak: number
-  fishCaught: number
+  cleanLoops: number
+  caught: Record<ItemKind, number>
+  relics: string[]
+  /** Set when the run was the daily challenge. */
+  daily: DailyChallenge | null
 }
 
 export function defaultProgress(): Progress {
   return {
-    version: 1,
+    version: 2,
     coins: 0,
     upgrades: { blade: 0, speed: 0, stamina: 0 },
     missions: [],
     lake: 'pond',
     runsPlayed: 0,
     bestRun: 0,
+    bestByLake: {},
+    relics: [],
+    outfit: 'classic',
+    outfits: ['classic'],
+    daily: { day: null, best: 0, lastDone: null, streak: 0 },
     settings: { control: 'two-halves', shake: 1, sound: true, music: true, reduceFlash: false },
   }
 }
 
+export function completedOn(progress: Progress, lake: LakeId): number {
+  return lakeMissions(lake).filter((m) => progress.missions.includes(m.id)).length
+}
+
 export function isLakeUnlocked(progress: Progress, id: LakeId): boolean {
   const unlockedBy = lakeById(id).unlockedBy
-  if (unlockedBy === null) return true
-  return lakeById(unlockedBy).missions.every((mission) => progress.missions.includes(mission))
+  return unlockedBy === null || completedOn(progress, unlockedBy) >= MISSIONS_TO_UNLOCK
+}
+
+export function unlockedLakes(progress: Progress): LakeId[] {
+  return LAKES.filter((l) => isLakeUnlocked(progress, l.id)).map((l) => l.id)
 }
 
 export function upgradeValue(progress: Progress, id: UpgradeId): number {
@@ -76,33 +116,88 @@ export function buyUpgrade(progress: Progress, id: UpgradeId): Progress | null {
   return { ...progress, coins: progress.coins - cost, upgrades: { ...progress.upgrades, [id]: progress.upgrades[id] + 1 } }
 }
 
-export function runSetupFor(progress: Progress, width: number, height: number, seed: number): RunSetup {
+/** The cheapest upgrade still to buy, so the results screen can say how far away it is. */
+export function nextUpgrade(progress: Progress): { id: UpgradeId; cost: number } | null {
+  let best: { id: UpgradeId; cost: number } | null = null
+  for (const id of ['blade', 'speed', 'stamina'] as const) {
+    const cost = upgradeCost(progress, id)
+    if (cost !== null && (best === null || cost < best.cost)) best = { id, cost }
+  }
+  return best
+}
+
+export function outfitAvailable(progress: Progress, id: OutfitId): boolean {
+  const unlock = outfitById(id).unlock
+  if ('coins' in unlock) return true
+  if ('lake' in unlock) return completedOn(progress, unlock.lake) === lakeMissions(unlock.lake).length
+  return ALL_RELICS.every((r) => progress.relics.includes(r))
+}
+
+export function buyOutfit(progress: Progress, id: OutfitId): Progress | null {
+  if (progress.outfits.includes(id)) return { ...progress, outfit: id }
+  const unlock = outfitById(id).unlock
+  if (!outfitAvailable(progress, id)) return null
+  const cost = 'coins' in unlock ? unlock.coins : 0
+  if (progress.coins < cost) return null
+  return { ...progress, coins: progress.coins - cost, outfits: [...progress.outfits, id], outfit: id }
+}
+
+/** Outfits earned by missions or the album are granted as soon as they are earned. */
+function grantEarnedOutfits(progress: Progress): { progress: Progress; granted: OutfitId[] } {
+  const granted = OUTFITS.filter((o) => !('coins' in o.unlock) && !progress.outfits.includes(o.id) && outfitAvailable(progress, o.id)).map((o) => o.id)
+  return { progress: granted.length ? { ...progress, outfits: [...progress.outfits, ...granted] } : progress, granted }
+}
+
+export function nextRelic(progress: Progress, lake: LakeId): string | null {
+  return RELICS[lake].find((r) => !progress.relics.includes(r)) ?? null
+}
+
+export function runSetupFor(progress: Progress, width: number, height: number, seed: number, daily: DailyChallenge | null = null): RunSetup {
+  const trail = upgradeValue(progress, 'blade')
+  const speed = upgradeValue(progress, 'speed')
+  if (daily) {
+    return {
+      lake: twistedLake(daily),
+      width,
+      height,
+      duration: upgradeValue(progress, 'stamina'),
+      trailLength: daily.twist === 'longBlade' ? trail + 250 : trail,
+      speed: daily.twist === 'swift' ? speed + 25 : speed,
+      // The daily seed fixes the start; the run itself still varies with the player's line.
+      seed: daily.seed,
+      relic: null,
+    }
+  }
   return {
     lake: lakeById(progress.lake),
     width,
     height,
     duration: progress.runsPlayed === 0 ? FIRST_RUN_SECONDS : upgradeValue(progress, 'stamina'),
-    trailLength: upgradeValue(progress, 'blade'),
-    speed: upgradeValue(progress, 'speed'),
+    trailLength: trail,
+    speed,
     seed,
+    relic: progress.runsPlayed < 2 ? null : nextRelic(progress, progress.lake),
   }
 }
 
-export function summarize(run: RunState): RunSummary {
+export function summarize(run: RunState, daily: DailyChallenge | null = null): RunSummary {
   return {
-    lake: run.setup.lake.id,
+    lake: daily ? daily.lake : run.setup.lake.id,
     coins: run.coins,
     loops: run.loops,
     breaks: run.breaks,
+    collapses: run.collapses,
     bestLoop: run.bestLoop,
     bestStreak: run.bestStreak,
-    fishCaught: run.fishCaught,
+    cleanLoops: run.cleanLoops,
+    caught: { ...run.caught },
+    relics: [...run.relics],
+    daily,
   }
 }
 
-export function missionValue(id: MissionId, summary: RunSummary): number {
-  const mission = MISSIONS.find((m) => m.id === id)
-  if (!mission) throw new Error(`Unknown mission ${id}`)
+export function missionValue(id: string, summary: RunSummary): number {
+  const mission = missionById(id)
   switch (mission.kind) {
     case 'bestLoop':
       return summary.bestLoop
@@ -110,37 +205,121 @@ export function missionValue(id: MissionId, summary: RunSummary): number {
       return summary.coins
     case 'streak':
       return summary.bestStreak
-    case 'fish':
-      return summary.fishCaught
+    case 'loops':
+      return summary.loops
+    case 'cleanLoops':
+      return summary.cleanLoops
+    case 'catch':
+      return mission.item ? summary.caught[mission.item] : 0
   }
-}
-
-export function missionTarget(id: MissionId): number {
-  const mission = MISSIONS.find((m) => m.id === id)
-  if (!mission) throw new Error(`Unknown mission ${id}`)
-  return mission.target
 }
 
 export interface RunOutcome {
   progress: Progress
-  completed: MissionId[]
+  completed: string[]
   unlocked: LakeId[]
+  newRelics: string[]
+  outfits: OutfitId[]
+  /** Coins from missions and the daily challenge, on top of the run's own coins. */
+  bonus: number
+  personalBest: boolean
+  dailyDone: boolean
 }
 
 export function applyRun(progress: Progress, summary: RunSummary): RunOutcome {
-  const lake = lakeById(summary.lake)
-  const completed = lake.missions.filter(
-    (id) => !progress.missions.includes(id) && missionValue(id, summary) >= missionTarget(id),
-  )
+  // Missions only count on the lake itself, not in the daily challenge.
+  const completed = summary.daily
+    ? []
+    : lakeMissions(summary.lake)
+        .filter((m) => !progress.missions.includes(m.id) && missionValue(m.id, summary) >= m.target)
+        .map((m) => m.id)
+  const missionBonus = completed.reduce((sum, id) => sum + missionById(id).reward, 0)
+  const newRelics = summary.relics.filter((r) => !progress.relics.includes(r))
+  const previousBest = progress.bestByLake[summary.lake] ?? 0
+  const personalBest = !summary.daily && summary.coins > previousBest && progress.runsPlayed > 0
+
+  let daily = progress.daily
+  let dailyBonus = 0
+  let dailyDone = false
+  if (summary.daily) {
+    const day = summary.daily.day
+    daily = { ...daily, day, best: daily.day === day ? Math.max(daily.best, summary.coins) : summary.coins }
+    if (summary.coins >= summary.daily.target && daily.lastDone !== day) {
+      const streak = daily.lastDone === previousDay(day) ? daily.streak + 1 : 1
+      daily = { ...daily, lastDone: day, streak }
+      dailyBonus = dailyReward(streak)
+      dailyDone = true
+    }
+  }
+
   const next: Progress = {
     ...progress,
-    coins: progress.coins + summary.coins,
+    coins: progress.coins + summary.coins + missionBonus + dailyBonus,
     missions: [...progress.missions, ...completed],
     runsPlayed: progress.runsPlayed + 1,
     bestRun: Math.max(progress.bestRun, summary.coins),
+    bestByLake: summary.daily ? progress.bestByLake : { ...progress.bestByLake, [summary.lake]: Math.max(previousBest, summary.coins) },
+    relics: [...progress.relics, ...newRelics],
+    daily,
   }
   const unlocked = LAKES.filter((l) => !isLakeUnlocked(progress, l.id) && isLakeUnlocked(next, l.id)).map((l) => l.id)
+  const { progress: withOutfits, granted } = grantEarnedOutfits(next)
   // A new lake becomes the next destination, so "skate" leads there without visiting the lake menu.
-  const destination = unlocked[unlocked.length - 1] ?? next.lake
-  return { progress: { ...next, lake: destination }, completed, unlocked }
+  const destination = unlocked[unlocked.length - 1] ?? withOutfits.lake
+  return {
+    progress: { ...withOutfits, lake: destination },
+    completed,
+    unlocked,
+    newRelics,
+    outfits: granted,
+    bonus: missionBonus + dailyBonus,
+    personalBest,
+    dailyDone,
+  }
+}
+
+/** The rewarded "double coins" offer adds the run's coins once more. */
+export function doubleRunCoins(progress: Progress, summary: RunSummary): Progress {
+  return { ...progress, coins: progress.coins + summary.coins }
+}
+
+const LEGACY_MISSIONS: Record<string, string> = {
+  'pond-loop5': 'pond-bestLoop5',
+  'pond-earn40': 'pond-runCoins40',
+  'mountain-loop8': 'mountain-bestLoop8',
+  'fjord-loop10': 'fjord-bestLoop10',
+}
+
+/** Old saves (version 1, three lakes) keep coins, upgrade levels, missions and settings. */
+export function migrate(raw: unknown): Progress {
+  const base = defaultProgress()
+  if (typeof raw !== 'object' || raw === null) return base
+  const saved = raw as Partial<Omit<Progress, 'version'>> & { version?: number }
+  if (saved.version !== 1 && saved.version !== 2) return base
+  const levels = { ...base.upgrades, ...saved.upgrades }
+  for (const id of ['blade', 'speed', 'stamina'] as const) {
+    const max = upgradeById(id).costs.length
+    levels[id] = Math.max(0, Math.min(max, Math.floor(Number(levels[id]) || 0)))
+  }
+  const knownLake = LAKES.some((l) => l.id === saved.lake)
+  const progress: Progress = {
+    ...base,
+    ...saved,
+    version: 2,
+    coins: Math.max(0, Math.floor(Number(saved.coins) || 0)),
+    upgrades: levels,
+    missions: Array.isArray(saved.missions)
+      ? saved.missions.filter((m) => typeof m === 'string').map((m) => LEGACY_MISSIONS[m] ?? m).filter((m) => MISSIONS.some((x) => x.id === m))
+      : [],
+    lake: knownLake ? (saved.lake as LakeId) : 'pond',
+    bestByLake: saved.bestByLake ?? {},
+    relics: Array.isArray(saved.relics) ? saved.relics.filter((r) => ALL_RELICS.includes(r)) : [],
+    outfits: Array.isArray(saved.outfits) && saved.outfits.length ? saved.outfits.filter((o) => OUTFITS.some((x) => x.id === o)) : ['classic'],
+    outfit: OUTFITS.some((x) => x.id === saved.outfit) ? (saved.outfit as OutfitId) : 'classic',
+    daily: { ...base.daily, ...saved.daily },
+    settings: { ...base.settings, ...saved.settings },
+  }
+  if (!progress.outfits.includes(progress.outfit)) progress.outfit = 'classic'
+  if (!isLakeUnlocked(progress, progress.lake)) progress.lake = 'pond'
+  return progress
 }
