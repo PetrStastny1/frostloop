@@ -1,5 +1,12 @@
 # Stav – Frostloop v1
 
+## 2.5D (větev `feat/2-5d`, z `feat/follow-steering` de56980, jen lokálně)
+- Hotovo: three.js renderer (skloněná kamera, sledování na dotyku, low-poly bruslař s náklonem a vlající šálou, zářící stopa, výplň smyčky s vlnou, 3D poklady a nebezpečí s animací, 8 světlých jezer s obzorem), světlý HUD, 3D portréty obleků v obchodě, obálky a obě videa z 2.5D hry, CrazyGames buildy. LOG 48–55.
+- Kontroly: lint, typecheck, 71 unit, build, 17 e2e zelené. Vizuální kontrola `docs/review/VISUAL-2-5d.md`, srovnání `docs/review/2d-vs-2-5d.jpg`.
+- Čeká na Petra: zahrát na telefonu (fps na skutečné GPU tu ověřit nejde), rozhodnout 2D vs 2.5D (2D na `feat/follow-steering`).
+- Otevřené: výkon na reálném středním Androidu; druhý názor Codexu na v4 migraci (z minula).
+
+
 Větev `release/v1`, repozitář jen lokální `/home/claude/smycka`. Bez pushe a nasazení. Souhrn `docs/plan/REPORT.md`.
 
 ## Hotovo

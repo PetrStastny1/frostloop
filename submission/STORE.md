@@ -7,7 +7,7 @@ Frostloop
 Casual · Arcade · Skill · Relaxing · 1 player · Mobile friendly
 
 ## Krátký popis (EN)
-Skate glowing loops around frozen treasure on night-time ice. Close the loop, keep everything inside.
+Skate glowing loops around frozen treasure on twilight ice. Close the loop, keep everything inside.
 
 ## Popis (EN)
 Frostloop is a skating arcade game. Your skater glides on their own and follows your finger or mouse, and the blade leaves a glowing trail. Cross your own trail to close a loop, and every coin, crystal and frozen relic inside flies into your pocket. Bigger loops pay bigger multipliers, but the trail only stretches so far, snowballs can snap it, and thin ice gives way if you circle a crack.
@@ -27,10 +27,10 @@ Options in Settings: floating joystick, two screen halves (hold left or right to
 Frostloop je bruslařská arkáda. Bruslař jede sám a míří za tvým prstem nebo myší a čepel za sebou nechává zářící stopu. Když stopu protneš, uzavřeš smyčku a všechno uvnitř je tvoje. Větší smyčka znamená větší násobič, jenže stopa má omezenou délku, sněhové koule ji přetrhnou a tenký led se pod smyčkou kolem praskliny propadne. Osm zamrzlých jezer s hvězdami a misemi, vylepšení, obleky, barevné stopy, album 24 relikvií a každý den nové denní jezero.
 
 ## Technické údaje
-- Engine: vlastní TypeScript + Canvas 2D (Vite), bez externích knihoven za běhu.
-- Velikost buildu: ~150 kB (gzip ~40 kB), 3 soubory, relativní cesty.
+- Engine: vlastní TypeScript (Vite), 2.5D přes three.js (MIT, přibalený v buildu, žádné CDN) se skloněnou kamerou, HUD a menu v DOM.
+- Velikost buildu: ~750 kB (gzip ~200 kB), 4 soubory, relativní cesty; three.js je samostatný soubor načítaný souběžně se SDK.
 - Orientace: obě (hra se přizpůsobí, nezamyká se).
 - Jazyky: angličtina (výchozí), čeština (podle locale SDK nebo prohlížeče).
 - SDK: CrazyGames HTML5 SDK v3 (gameplayStart/Stop, happytime, loadingStop, muteAudio, locale, device). Basic Launch build bez reklam.
 - Ukládání: localStorage (try/catch; v anonymním režimu hra jede a upozorní, že neukládá).
-- AI: kód a obrázky jsou kreslené kódem (Canvas), žádné generované bitmapy; ikony Lucide (ISC).
+- AI: modely a textury jsou postavené a kreslené kódem (three.js primitiva, Canvas), žádné generované bitmapy; ikony Lucide (ISC).

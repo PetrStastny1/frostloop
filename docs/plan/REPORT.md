@@ -1,3 +1,27 @@
+# Předávací zpráva – Frostloop 2.5D (`feat/2-5d`)
+
+Stejná hra (pravidla, ekonomika, uložení v4, ovládání, obsah), vykreslená ve 2.5D přes three.js. Logika `src/game/logic` beze změny; nová je projekční vrstva `src/game/view/camera.ts`, renderer `src/game/render3d/` a promítaná 2D vrstva `src/game/render/overlay.ts`. 2D verze zůstává na `feat/follow-steering`.
+
+## Výsledek
+- Kamera 40°, FOV 20°; na dotyku sleduje bruslaře a drží ho nad zónou palce, s myší ukazuje celé jezero.
+- Světlý soumrak: průměrný jas ~200 (v1 ~86), obálky 200–207.
+- Velikost: úvodní JS 39,4 kB gzip (v1 40,9), three.js chunk 155,4 kB gzip; celkem +~153 kB gzip.
+- CPU na snímek (krokovaný čas, kráter): telefon 3,2 / 8,6 ms při 4×, desktop 2,2 / 8,4 ms při 4× (v1 1,0 / 4,3 a 0,6 / 2,8 ms).
+
+## Kontroly
+- lint, typecheck, 71 unit testů (5 nových pro kameru), build, 17 e2e (vlastní E2E_PORT): zelené.
+- Review, QA a vizuální kontrola jako oddělené průchody jednoho agenta (`docs/review/VISUAL-2-5d.md`).
+
+## Co ověřené není
+- Fps na skutečné GPU (stroj nemá GPU, SwiftShader dává 3–25 fps); podmínka „≥55 fps na středním telefonu“ čeká na Petrův telefon.
+- Zvuk a chování lidí (beze změny proti v1).
+
+## Známá omezení
+- Na telefonu zabírá jezero horních ~60 % obrazovky (šířka světa 500 jednotek), dole je dekorace v zóně palce.
+- Bez WebGL hra neběží (hláška EN/CS místo úvodu).
+
+---
+
 # Předávací zpráva – Frostloop v1
 
 Větev `release/v1` (lokální repozitář `/home/claude/smycka`, bez pushe, PR a nasazení – podle zadání). Statický náhled `dist/index.html` (relativní cesty), balíček pro CrazyGames `submission/` (neodesláno).
