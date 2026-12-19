@@ -297,3 +297,42 @@ holder (critic: cursor on the richest group, 0.2 s, ±15), two-halves, 16 career
   crater    reached 115.8 min   coins/run  356   runs 0.1
   coins/run over the career 159
   all lakes open 115.8 min, all upgrades maxed 81.4 min, runs 98, coins left for trails 4724
+
+# 2026-12-19 fix/final-critic: SIM=coach node tools/human-sim.ts 100
+first runs on a phone against the coach (pond, 500×960, 100 runs each): self-drawn loops (not the led first loop)
+  still    closing help off  run 1: ≥1 own loop 4%, 0.0 own loops, 8 coins, first own loop at 19.6 s | run 2: ≥1 own loop 7%, 0.1 own loops, 8 coins, first own loop at 15.6 s | run 3: ≥1 own loop 7%, 0.1 own loops, 0 coins, first own loop at 23.5 s
+  still    closing help on   run 1: ≥1 own loop 18%, 0.2 own loops, 13 coins, first own loop at 8.1 s | run 2: ≥1 own loop 20%, 0.2 own loops, 12 coins, first own loop at 7.6 s | run 3: ≥1 own loop 100%, 1.3 own loops, 13 coins, first own loop at 2.9 s
+  imitator closing help off  run 1: ≥1 own loop 52%, 0.8 own loops, 18 coins, first own loop at 10.3 s | run 2: ≥1 own loop 63%, 1.0 own loops, 21 coins, first own loop at 11.4 s | run 3: ≥1 own loop 53%, 0.9 own loops, 14 coins, first own loop at 10.4 s
+  imitator closing help on   run 1: ≥1 own loop 100%, 2.5 own loops, 48 coins, first own loop at 9.2 s | run 2: ≥1 own loop 100%, 3.0 own loops, 53 coins, first own loop at 9.3 s | run 3: ≥1 own loop 100%, 3.9 own loops, 53 coins, first own loop at 2.9 s
+  late     closing help off  run 1: ≥1 own loop 40%, 0.6 own loops, 14 coins, first own loop at 17.2 s | run 2: ≥1 own loop 40%, 0.5 own loops, 14 coins, first own loop at 16.8 s | run 3: ≥1 own loop 58%, 0.9 own loops, 11 coins, first own loop at 14.3 s
+  late     closing help on   run 1: ≥1 own loop 100%, 2.6 own loops, 49 coins, first own loop at 15.9 s | run 2: ≥1 own loop 99%, 3.3 own loops, 66 coins, first own loop at 15.9 s | run 3: ≥1 own loop 100%, 4.2 own loops, 62 coins, first own loop at 2.9 s
+  circler  closing help off  run 1: ≥1 own loop 0%, 0.0 own loops, 8 coins, first own loop at – | run 2: ≥1 own loop 0%, 0.0 own loops, 8 coins, first own loop at – | run 3: ≥1 own loop 3%, 0.0 own loops, 0 coins, first own loop at 4.9 s
+  circler  closing help on   run 1: ≥1 own loop 92%, 1.9 own loops, 37 coins, first own loop at 10.3 s | run 2: ≥1 own loop 92%, 2.0 own loops, 39 coins, first own loop at 9.5 s | run 3: ≥1 own loop 100%, 3.0 own loops, 37 coins, first own loop at 2.9 s
+
+# 2026-12-19 fix/final-critic: career check with the coached first runs, SIM=career PLAYERS=0,1 SCHEMES=touch node tools/human-sim.ts 60 16
+
+decent (reaction 0.15±0.05 s, looks every 0.1 s, ±10), touch, 16 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run  110   runs 2.4
+  mountain  reached   1.7 min   coins/run  129   runs 4.1
+  forest    reached   5.6 min   coins/run  207   runs 3.3
+  fjord     reached   8.7 min   coins/run  237   runs 3.7
+  glacier   reached  13.0 min   coins/run  266   runs 3.4
+  canal     reached  16.4 min   coins/run  303   runs 4.9
+  aurora    reached  22.2 min   coins/run  286   runs 4.4
+  crater    reached  28.0 min   coins/run  398   runs 11.4
+  coins/run over the career 280
+  all lakes open 28.0 min, all upgrades maxed 43.5 min, runs 39, coins left for trails 149
+
+slow (reaction 0.32±0.10 s, looks every 0.25 s, ±20), touch, 16 careers from a fresh save (median)
+  first upgrade after run 1
+  pond      reached   0.0 min   coins/run   90   runs 2.6
+  mountain  reached   2.6 min   coins/run  113   runs 5.1
+  forest    reached   6.6 min   coins/run  170   runs 4.2
+  fjord     reached  10.6 min   coins/run  217   runs 4.2
+  glacier   reached  14.0 min   coins/run  195   runs 6.3
+  canal     reached  23.0 min   coins/run  220   runs 14.8
+  aurora    reached  41.5 min   coins/run  240   runs 6.4
+  crater    reached  49.0 min   coins/run  282   runs 9.0
+  coins/run over the career 209
+  all lakes open 49.0 min, all upgrades maxed 57.8 min, runs 51, coins left for trails 113

@@ -16,6 +16,7 @@ import {
 } from './config.ts'
 import { circleTouchesPolygon, distanceToSegment, pointInPolygon, polygonCentroid, segmentIntersection, type Vec } from './geometry.ts'
 import { createRng } from './rng.ts'
+import { sweepAround } from './coach.ts'
 import { FOLLOW_ORBIT, aimTurn, angleBetween, followTurn } from './steer.ts'
 
 export const STEP = 1 / 60
@@ -37,6 +38,15 @@ const WIND_WARNING = 1.2
 const TUTORIAL_AIM_CONE = 1.2
 /** Tutorial: seconds after which the first loop is led round the coins whatever the thumb does. */
 const TUTORIAL_TAKEOVER = 2.5
+/** Coached runs: a loop counts as half drawn round a cluster after this sweep (radians) within CLOSE_REACH units. */
+const CLOSE_SWEEP = Math.PI * 0.7
+const CLOSE_REACH = 190
+/** The circle the skater keeps round a half-looped cluster: his distance, within these bounds (shorter than the base blade). */
+const CLOSE_MAX_ORBIT = 92
+/** Moving the finger this far (radians) back against the circle takes the steering back from the closing help. */
+const CLOSE_YIELD = 1
+/** Steps between checks for a half-drawn loop (0.1 s). */
+const CLOSE_CHECK_STEPS = 6
 
 export interface SteerInput {
   left: boolean
@@ -130,6 +140,11 @@ export interface RunSetup {
   assist?: number
   /** First runs: until the first paying loop, a held or lifted finger leads the skater round an opening cluster. */
   tutorial?: boolean
+  /**
+   * Coached runs (the first few): once the player has carved half a loop round a cluster, the skater keeps
+   * circling it until the loop closes, so a newcomer's first self-drawn loops land even when drawn slowly.
+   */
+  coach?: boolean
 }
 
 export type RunEvent =
@@ -184,6 +199,17 @@ export interface RunState {
   spawnCooldown: number
   /** Centres of the tightest left and right circles from the start, each holding an opening cluster. */
   openings: Vec[]
+  /** Coached runs: the cluster centre the half-drawn loop goes round, which the skater keeps circling; or null. */
+  closing: Vec | null
+  /** Circle radius the closing help keeps, chosen when it began. */
+  closingOrbit: number
+  /** Finger direction (radians) when the closing help began, NaN when no finger was down. */
+  closingAim: number
+  /** Counts trail restarts (loops, breaks); the help belongs to one trail. */
+  trailEpoch: number
+  closingEpoch: number
+  /** The help stays off for the rest of the trail with this epoch after the player took the steering back. */
+  vetoEpoch: number
   random: () => number
 }
 
@@ -234,6 +260,12 @@ export function createRun(setup: RunSetup): RunState {
       { x: width / 2 - TURN_RADIUS, y: startY(height) },
       { x: width / 2 + TURN_RADIUS, y: startY(height) },
     ],
+    closing: null,
+    closingOrbit: FOLLOW_ORBIT,
+    closingAim: Number.NaN,
+    trailEpoch: 0,
+    closingEpoch: -1,
+    vetoEpoch: -1,
     random,
   }
   state.trail.push({ x: state.skater.x, y: state.skater.y })
@@ -275,6 +307,17 @@ export function step(state: RunState, input: SteerInput, events: RunEvent[]): vo
     return
   }
   updateGust(state, events)
+  if (state.closing && state.closingEpoch !== state.trailEpoch) state.closing = null
+  if (state.setup.coach && !state.closing && state.vetoEpoch !== state.trailEpoch && Math.round(state.time / STEP) % CLOSE_CHECK_STEPS === 0) {
+    const centre = halfLoopCentre(state)
+    if (centre) {
+      // Sticky until the loop closes, the trail breaks or the player takes over: the circle he is on, kept.
+      state.closing = centre
+      state.closingEpoch = state.trailEpoch
+      state.closingOrbit = Math.max(FOLLOW_ORBIT, Math.min(CLOSE_MAX_ORBIT, Math.hypot(centre.x - state.skater.x, centre.y - state.skater.y)))
+      state.closingAim = fingerDirection(state.skater, input) ?? Number.NaN
+    }
+  }
   moveSkater(state, input, events)
   moveHazards(state, events)
   moveDrifters(state)
@@ -303,6 +346,49 @@ function updateGust(state: RunState, events: RunEvent[]): void {
     state.nextGustAt = state.time + wind.every
     events.push({ type: 'gustWarn', gust: state.gust })
   }
+}
+
+/**
+ * Coached runs: the centre of the cluster near the skater that the trail already goes half round, turning the way
+ * the skater turns now; null when there is none. A closed loop restarts the trail, which ends the help.
+ */
+export function halfLoopCentre(state: RunState): Vec | null {
+  const s = state.skater
+  if (state.trail.length < 8 || state.time < s.fallenUntil) return null
+  const sums = new Map<number, { x: number; y: number; n: number }>()
+  for (const item of state.items) {
+    if (item.cluster < 0 || state.time < item.bornAt) continue
+    const sum = sums.get(item.cluster) ?? { x: 0, y: 0, n: 0 }
+    sum.x += item.x
+    sum.y += item.y
+    sum.n++
+    sums.set(item.cluster, sum)
+  }
+  let best: Vec | null = null
+  let bestSweep = CLOSE_SWEEP
+  for (const sum of sums.values()) {
+    const centre = { x: sum.x / sum.n, y: sum.y / sum.n }
+    const d = Math.hypot(centre.x - s.x, centre.y - s.y)
+    if (d > CLOSE_REACH) continue
+    // The circle the skater would keep must stay on the ice; against the shore he would only grind along it.
+    const room = Math.max(FOLLOW_ORBIT, Math.min(CLOSE_MAX_ORBIT, d)) + SKATER_RADIUS
+    const { width, height } = state.setup
+    if (centre.x < room || centre.y < room || centre.x > width - room || centre.y > height - room) continue
+    const sweep = sweepAround(state, centre)
+    // Only the way the skater is turning now: a player turning away has changed their mind.
+    if (s.turning !== 0 && Math.sign(sweep) !== Math.sign(s.turning)) continue
+    if (Math.abs(sweep) >= bestSweep) {
+      bestSweep = Math.abs(sweep)
+      best = centre
+    }
+  }
+  return best
+}
+
+/** Direction (radians) from the skater to where the finger or stick points; null when nothing is held. */
+function fingerDirection(s: Skater, input: SteerInput): number | null {
+  if (input.target) return Math.atan2(input.target.y - s.y, input.target.x - s.x)
+  return input.aim ?? null
 }
 
 /** Centre of the opening cluster nearest to `from` that still has treasures, or null when both are gone. */
@@ -335,6 +421,21 @@ function turnFor(state: RunState, input: SteerInput): number {
       const towards = input.aim === undefined || Math.abs(angleBetween(input.aim, Math.atan2(guide.y - s.y, guide.x - s.x))) < TUTORIAL_AIM_CONE
       if (towards || state.time > TUTORIAL_TAKEOVER) return followTurn(s, guide, s.turning, STEP, FOLLOW_ORBIT)
     }
+  }
+  // Coached runs: half a loop round a cluster is finished by itself, at the distance the player chose.
+  if (state.closing && (input.target || input.coast || input.aim !== undefined)) {
+    const turn = followTurn(s, state.closing, s.turning, STEP, state.closingOrbit)
+    const wanted = fingerDirection(s, input)
+    // The player takes the steering back by putting a finger down, or by moving it back against the circle.
+    const way = Math.sign(turn) || 1
+    const back = wanted === null ? 0 : Number.isNaN(state.closingAim) ? Infinity : -angleBetween(state.closingAim, wanted) * way
+    if (back < CLOSE_YIELD) {
+      // Follow a finger that moves on round the circle, so only a move back against it counts.
+      if (wanted !== null && back < 0) state.closingAim = wanted
+      return turn
+    }
+    state.closing = null
+    state.vetoEpoch = state.trailEpoch
   }
   if (input.target) return followTurn(s, input.target, s.turning, STEP, input.direct ? 0 : FOLLOW_ORBIT * Math.max(0, Math.min(1, state.setup.assist ?? 0)))
   if (input.aim !== undefined) return aimTurn(s.heading, input.aim, s.turning, STEP)
@@ -408,6 +509,7 @@ function closeLoop(state: RunState, from: Vec, to: Vec, events: RunEvent[]): boo
     const polygon = [hit, ...trail.slice(i + 1)]
     resolveLoop(state, polygon, events)
     state.trail = [to]
+    state.trailEpoch++
     state.trailSpan = 0
     return true
   }
@@ -465,6 +567,7 @@ function breakTrail(state: RunState, events: RunEvent[], at: Vec): void {
   const s = state.skater
   events.push({ type: 'trailBreak', trail: state.trail, at })
   state.trail = [{ x: s.x, y: s.y }]
+  state.trailEpoch++
   state.trailSpan = 0
   state.streak = 0
   state.breaks += 1
@@ -731,6 +834,8 @@ export function rotateWorld(state: RunState): void {
   if (state.gust) state.gust.angle -= Math.PI / 2
   for (const p of state.trail) turnPoint(p)
   for (const p of state.openings) turnPoint(p)
+  if (state.closing) turnPoint(state.closing)
+  if (!Number.isNaN(state.closingAim)) state.closingAim -= Math.PI / 2
   for (const zone of state.zones) turnPoint(zone)
   for (const item of state.items) {
     turnPoint(item)

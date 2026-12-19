@@ -77,6 +77,29 @@ test.describe('phone, portrait, touch', () => {
     expect(errors).toEqual([])
   })
 
+  test('first run: after the led loop a thumb held still gets the ghost path and thumb, then a nudge', async ({ page }) => {
+    test.setTimeout(90_000)
+    const errors = watchErrors(page)
+    await page.goto('/')
+    await page.getByTestId('play').tap()
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 770, id: 1 }] })
+    await expect(page.getByTestId('hud-coins')).not.toHaveText('0', { timeout: 15_000 })
+    type CoachProbe = { frostloop: { coach: () => { on: boolean; show: boolean; nudges: number; thumb: { x: number; y: number } | null } } }
+    const coach = () => page.evaluate(() => (window as unknown as CoachProbe).frostloop.coach())
+    await expect.poll(async () => (await coach()).show, { timeout: 10_000 }).toBe(true)
+    const shown = await coach()
+    expect(shown.on).toBe(true)
+    // The ghost thumb is on screen, clear of the HUD.
+    expect(shown.thumb).not.toBeNull()
+    expect(shown.thumb!.x).toBeGreaterThan(0)
+    expect(shown.thumb!.x).toBeLessThan(390)
+    expect(shown.thumb!.y).toBeGreaterThan(64)
+    await expect.poll(async () => (await coach()).nudges, { timeout: 30_000 }).toBeGreaterThan(0)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    expect(errors).toEqual([])
+  })
+
   test('hold-to-steer (default), drag, finger and two halves are in settings and steer', async ({ page }) => {
     const errors = watchErrors(page)
     await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [SAVE, save({ version: 3, settings: { control: 'two-halves', shake: 1, sound: true, music: true, reduceFlash: false } })] as const)

@@ -15,6 +15,7 @@ import {
   type Progress,
 } from '../src/game/logic/progress.ts'
 import { createRng } from '../src/game/logic/rng.ts'
+import { createCoach, ghostPoint, updateCoach } from '../src/game/logic/coach.ts'
 import { createRun, step, type Item, type RunEvent, type RunState, type SteerInput } from '../src/game/logic/run.ts'
 
 /**
@@ -196,6 +197,57 @@ function newcomerFirstLoop(kind: 'hold' | 'tap' | 'wander', seed: number, width:
   return Infinity
 }
 
+type Newcomer = 'still' | 'imitator' | 'late' | 'circler'
+
+/**
+ * The first runs of a newcomer on a phone (hold-to-steer, camera on the skater), against the coach.
+ * `still`: the thumb goes down low and stays (the critic's player; ignores the ghost).
+ * `imitator`: thumb down low and still until the ghost thumb shows, then puts the thumb where it is, re-reading it
+ * every 0.25 s after a 0.35 ± 0.1 s reaction, landing ±20° off.
+ * `late`: as `still` until the first nudge, then as `imitator`.
+ * `circler`: after 2 s turns the thumb slowly round the skater (0.9 rad/s, the critic's slow circle).
+ * `assist`: the closing help of the coached runs (off = only the ghost).
+ */
+function coachedRun(kind: Newcomer, runsPlayed: number, seed: number, assist: boolean): { selfLoops: number; firstSelf: number; coins: number } {
+  const random = createRng(seed * 31 + runsPlayed)
+  const setup = runSetupFor({ ...defaultProgress(), runsPlayed }, 500, 960, seed)
+  const state = createRun({ ...setup, coach: assist })
+  const coach = createCoach()
+  const events: RunEvent[] = []
+  let offset = { x: (random() - 0.5) * 360, y: 200 + random() * 120 }
+  let following = false
+  let nextLook = 0
+  const pending: { at: number; offset: { x: number; y: number } }[] = []
+  let ledLoops = 0
+  let firstSelf = Infinity
+  let circleAngle = Math.atan2(offset.y, offset.x)
+  while (!state.ended) {
+    const s = state.skater
+    if (!following && ((kind === 'imitator' && coach.show) || (kind === 'late' && coach.nudges > 0))) following = true
+    if (following && state.time >= nextLook && coach.target && (coach.show || kind === 'late')) {
+      nextLook = state.time + 0.25
+      const aim = ghostPoint(state, coach.target, THUMB_REACH)
+      const angle = Math.atan2(aim.y - s.y, aim.x - s.x) + (random() - 0.5) * 2 * (Math.PI / 9)
+      pending.push({ at: state.time + 0.35 + (random() - 0.5) * 0.2, offset: { x: Math.cos(angle) * THUMB_REACH, y: Math.sin(angle) * THUMB_REACH } })
+    }
+    while (pending.length && pending[0].at <= state.time) offset = pending.shift()!.offset
+    if (kind === 'circler' && state.time > 2) {
+      circleAngle += 0.9 * (1 / 60)
+      offset = { x: Math.cos(circleAngle) * THUMB_REACH, y: Math.sin(circleAngle) * THUMB_REACH }
+    }
+    const before = state.loops
+    const tutorialLoop = state.setup.tutorial === true && state.loops === 0
+    step(state, { left: false, right: false, coast: true, direct: true, press: true, target: { x: s.x + offset.x, y: s.y + offset.y } }, events)
+    if (state.loops > before) {
+      if (tutorialLoop) ledLoops++
+      else if (firstSelf === Infinity) firstSelf = state.time
+    }
+    updateCoach(coach, state, events)
+    events.length = 0
+  }
+  return { selfLoops: state.loops - ledLoops, firstSelf, coins: state.coins }
+}
+
 /** Buys the cheapest affordable upgrade until nothing is affordable (what most players do). */
 function shop(progress: Progress): Progress {
   for (;;) {
@@ -289,6 +341,25 @@ if (section === 'all' || section === 'first') {
       const times = Array.from({ length: runsPerLake }, (_, i) => firstLoopSeconds(player, i + 1, scheme)).sort((a, b) => a - b)
       const within = (sec: number) => Math.round((times.filter((x) => x <= sec).length / times.length) * 100)
       process.stdout.write(`${player.label}, ${scheme}: first paying loop median ${times[Math.floor(times.length / 2)].toFixed(1)} s, within 5 s ${within(5)}%, within 10 s ${within(10)}%\n`)
+    }
+  }
+}
+
+if (section === 'all' || section === 'coach') {
+  process.stdout.write('\nfirst runs on a phone against the coach (pond, 500×960, ' + runsPerLake + ' runs each): self-drawn loops (not the led first loop)\n')
+  for (const kind of ['still', 'imitator', 'late', 'circler'] as const) {
+    for (const assist of [false, true]) {
+      const cells: string[] = []
+      for (const runsPlayed of [0, 1, 2]) {
+        const results = Array.from({ length: runsPerLake }, (_, i) => coachedRun(kind, runsPlayed, i + 1, assist))
+        const any = results.filter((r) => r.selfLoops > 0).length
+        const loops = results.reduce((a, r) => a + r.selfLoops, 0) / results.length
+        const firsts = results.filter((r) => r.firstSelf < Infinity).map((r) => r.firstSelf)
+        const first = firsts.length ? median(firsts).toFixed(1) + ' s' : '–'
+        const coins = results.reduce((a, r) => a + r.coins, 0) / results.length
+        cells.push(`run ${runsPlayed + 1}: ≥1 own loop ${Math.round((any / results.length) * 100)}%, ${loops.toFixed(1)} own loops, ${coins.toFixed(0)} coins, first own loop at ${first}`)
+      }
+      process.stdout.write(`  ${kind.padEnd(8)} closing help ${assist ? 'on ' : 'off'}  ${cells.join(' | ')}\n`)
     }
   }
 }

@@ -41,7 +41,6 @@ import {
   Vector3,
   WebGLRenderTarget,
   WebGLRenderer,
-  type ColorRepresentation,
 } from 'three'
 import { ITEM_RADIUS, type ItemKind, type LakeId, type OutfitConfig } from '../logic/config.ts'
 import type { Vec } from '../logic/geometry.ts'
@@ -85,6 +84,13 @@ const tmpPos = new Vector3()
 const tmpScale = new Vector3()
 const tmpColor = new Color()
 const STRIPE_INK = new Color('#123a8c')
+// Glow tints parsed once: Color.set(string) runs a regex and allocates on every call.
+const GLOW_COIN = new Color('#ffb21e')
+const GLOW_GEM = new Color('#5fd8ff')
+const GLOW_AMBER = new Color('#ff9a2e')
+const GLOW_ORB = new Color('#a98cff')
+const GLOW_FISH = new Color('#ff9c2a')
+const GLOW_RELIC = new Color('#ffcf6a')
 const AXIS_X = new Vector3(1, 0, 0)
 const AXIS_Y = new Vector3(0, 1, 0)
 
@@ -95,6 +101,7 @@ function texture(source: HTMLCanvasElement, srgb = true): CanvasTexture {
   return t
 }
 
+const trailFade = (u: number) => 0.2 + 0.8 * Math.pow(u, 0.7)
 const easeOutBack = (t: number) => 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2
 
 /** A flat ribbon along a polyline on the ice, rewritten in place every frame. */
@@ -103,6 +110,8 @@ class Ribbon {
   private readonly positions: Float32Array
   private readonly alphas: Float32Array
   private readonly geometry = new BufferGeometry()
+  private readonly position: BufferAttribute
+  private readonly colour: BufferAttribute
   private readonly width: number
   private readonly lift: number
 
@@ -117,44 +126,61 @@ class Ribbon {
       uv.set([i / MAX_TRAIL, 0, i / MAX_TRAIL, 1], i * 4)
       if (i < MAX_TRAIL - 1) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
     }
-    this.geometry.setAttribute('position', new BufferAttribute(this.positions, 3).setUsage(DynamicDrawUsage))
-    this.geometry.setAttribute('color', new BufferAttribute(this.alphas, 4).setUsage(DynamicDrawUsage))
+    this.position = new BufferAttribute(this.positions, 3).setUsage(DynamicDrawUsage)
+    this.colour = new BufferAttribute(this.alphas, 4).setUsage(DynamicDrawUsage)
+    this.geometry.setAttribute('position', this.position)
+    this.geometry.setAttribute('color', this.colour)
     this.geometry.setAttribute('uv', new BufferAttribute(uv, 2))
     this.geometry.setIndex(index)
     this.mesh = new Mesh(this.geometry, material)
     this.mesh.frustumCulled = false
   }
 
-  update(points: readonly Vec[], originX: number, originZ: number, fade: (u: number) => number): void {
-    const n = Math.min(points.length, MAX_TRAIL)
+  /**
+   * `points` and then `tail` (the skater, not yet a trail point) as one polyline. Writes straight into the typed
+   * arrays: no per-point arrays, so a long trail makes no garbage each frame.
+   */
+  update(points: readonly Vec[], tail: Vec | null, originX: number, originZ: number, fade: (u: number) => number): void {
+    const total = points.length + (tail && points.length > 0 ? 1 : 0)
+    const n = total > 1 ? Math.min(total, MAX_TRAIL) : 0
     const half = this.width / 2
+    const lift = this.lift
+    const positions = this.positions
+    const alphas = this.alphas
+    const at = (i: number): Vec => (i < points.length ? points[i] : tail!)
     for (let i = 0; i < n; i++) {
-      const a = points[Math.max(0, i - 1)]
-      const b = points[Math.min(n - 1, i + 1)]
+      const a = at(i > 0 ? i - 1 : 0)
+      const b = at(i < n - 1 ? i + 1 : n - 1)
       const dx = b.x - a.x
       const dz = b.y - a.y
       const len = Math.hypot(dx, dz) || 1
       const nx = (-dz / len) * half
       const nz = (dx / len) * half
-      const p = points[i]
+      const p = at(i)
       const x = p.x - originX
       const z = p.y - originZ
-      this.positions.set([x + nx, this.lift, z + nz, x - nx, this.lift, z - nz], i * 6)
+      const o = i * 6
+      positions[o] = x + nx
+      positions[o + 1] = lift
+      positions[o + 2] = z + nz
+      positions[o + 3] = x - nx
+      positions[o + 4] = lift
+      positions[o + 5] = z - nz
       const alpha = fade(n > 1 ? i / (n - 1) : 1)
-      this.alphas[i * 8 + 3] = alpha
-      this.alphas[i * 8 + 7] = alpha
+      alphas[i * 8 + 3] = alpha
+      alphas[i * 8 + 7] = alpha
     }
     this.geometry.setDrawRange(0, Math.max(0, n - 1) * 6)
     // Upload only the part of the buffers the trail uses this frame.
-    for (const [name, size] of [
-      ['position', 6],
-      ['color', 8],
-    ] as const) {
-      const attribute = this.geometry.getAttribute(name) as BufferAttribute
-      attribute.clearUpdateRanges()
-      attribute.addUpdateRange(0, n * size)
-      attribute.needsUpdate = true
-    }
+    this.upload(this.position, n * 6)
+    this.upload(this.colour, n * 8)
+  }
+
+  private upload(attribute: BufferAttribute, count: number): void {
+    attribute.clearUpdateRanges()
+    if (count === 0) return
+    attribute.addUpdateRange(0, count)
+    attribute.needsUpdate = true
   }
 
   dispose(): void {
@@ -179,11 +205,11 @@ class Decals {
     this.count = 0
   }
 
-  add(x: number, z: number, lift: number, size: number, color?: ColorRepresentation, squash = 1): void {
+  add(x: number, z: number, lift: number, size: number, color?: Color, squash = 1): void {
     if (this.count >= this.mesh.instanceMatrix.count) return
     tmpMatrix.makeScale(size, 1, size * squash).setPosition(x, lift, z)
     this.mesh.setMatrixAt(this.count, tmpMatrix)
-    if (color !== undefined) this.mesh.setColorAt(this.count, tmpColor.set(color))
+    if (color !== undefined) this.mesh.setColorAt(this.count, color)
     this.count++
   }
 
@@ -278,7 +304,7 @@ export class LakeWorld {
   private originZ = 0
   private readonly softDot = texture(paintSoftDot(), false)
   private readonly skater = new SkaterModel()
-  private readonly trailLayers: { ribbon: Ribbon; material: MeshBasicMaterial; tint: 'glow' | 'stripe' | 'fixed' }[]
+  private readonly trailLayers: { ribbon: Ribbon; material: MeshBasicMaterial; tint: 'glow' | 'stripe' | 'fixed'; colour: string }[]
   private readonly glows: Decals
   private readonly shadows: Decals
   private readonly rings: Decals
@@ -300,6 +326,11 @@ export class LakeWorld {
   private readonly spareFlashes: FlashMesh[] = []
   private readonly flakes: Points
   private readonly flakeSeeds: Float32Array
+  private readonly treasureSolids: Solids[]
+  private readonly hazardSolids: Solids[]
+  /** Scratch sets reused every frame. */
+  private readonly aliveCracks = new Set<number>()
+  private readonly liveFlashes = new Set<object>()
   private readonly rolls = new Map<number, { angle: number; x: number; y: number }>()
   private lastNow = 0
   private stride = 0
@@ -314,7 +345,7 @@ export class LakeWorld {
 
     const across = texture(paintAcross(), false)
     const ribbonMaterial = (colour: string, opacity: number, additive: boolean) =>
-      new MeshBasicMaterial({ color: colour, map: across, transparent: true, opacity, vertexColors: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending, side: DoubleSide })
+      new MeshBasicMaterial({ color: colour, map: across, transparent: true, opacity, vertexColors: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending, side: DoubleSide, forceSinglePass: true })
     this.trailLayers = [
       // The wide additive layer is the bloom-like halo round a solid colour stripe and a white core.
       { width: 46, lift: 0.8, material: ribbonMaterial('#ffffff', 0.55, true), tint: 'glow' as const },
@@ -324,7 +355,7 @@ export class LakeWorld {
       const ribbon = new Ribbon(layer.material, layer.width, layer.lift)
       ribbon.mesh.renderOrder = 2 + order * 0.1
       this.scene.add(ribbon.mesh)
-      return { ribbon, material: layer.material, tint: layer.tint }
+      return { ribbon, material: layer.material, tint: layer.tint, colour: '' }
     })
 
     const flat = (opacity: number, additive: boolean, colour = '#ffffff') =>
@@ -360,7 +391,9 @@ export class LakeWorld {
     const fishMaterial = new MeshBasicMaterial({ color: '#ffb238', transparent: true, opacity: 0.9, depthWrite: false })
     this.fishes = new Solids(fishGeometry, fishMaterial, 6)
     this.fishTails = new Solids(new ShapeGeometry(tailShape).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#e8891c', transparent: true, opacity: 0.9, depthWrite: false }), 6)
-    for (const solid of [this.coins, this.gems, this.ambers, this.orbs, this.snowballs, this.stones, this.pucks, this.fishes, this.fishTails]) this.scene.add(solid.mesh)
+    this.treasureSolids = [this.coins, this.gems, this.ambers, this.orbs, this.fishes, this.fishTails]
+    this.hazardSolids = [this.snowballs, this.stones, this.pucks]
+    for (const solid of [...this.treasureSolids, ...this.hazardSolids]) this.scene.add(solid.mesh)
     this.fishes.mesh.renderOrder = 1
     this.fishTails.mesh.renderOrder = 1
     this.scene.add(this.shadows.mesh, this.glows.mesh, this.rings.mesh)
@@ -458,15 +491,16 @@ export class LakeWorld {
   }
 
   private drawTrail(run: RunState, options: WorldOptions): void {
-    const points = run.trail.length > 0 ? [...run.trail, { x: run.skater.x, y: run.skater.y }] : []
     const streak = run.streak
     const colour = streak >= 4 ? options.trail[2] : streak >= 2 ? options.trail[1] : options.trail[0]
-    const fade = (u: number) => 0.2 + 0.8 * Math.pow(u, 0.7)
     for (const layer of this.trailLayers) {
       // The stripe is the trail colour deepened towards ink blue, so even a pale trail reads on pale ice.
-      if (layer.tint === 'glow') layer.material.color.set(colour)
-      else if (layer.tint === 'stripe') layer.material.color.set(colour).lerp(STRIPE_INK, 0.5)
-      layer.ribbon.update(points.length > 1 ? points : [], this.originX, this.originZ, fade)
+      if (layer.tint !== 'fixed' && layer.colour !== colour) {
+        layer.colour = colour
+        if (layer.tint === 'glow') layer.material.color.set(colour)
+        else layer.material.color.set(colour).lerp(STRIPE_INK, 0.5)
+      }
+      layer.ribbon.update(run.trail, run.skater, this.originX, this.originZ, trailFade)
     }
   }
 
@@ -477,7 +511,7 @@ export class LakeWorld {
   }
 
   private drawItems(run: RunState, now: number, size: number, enclosed: ReadonlySet<number>): void {
-    for (const solid of [this.coins, this.gems, this.ambers, this.orbs, this.fishes, this.fishTails]) solid.begin()
+    for (const solid of this.treasureSolids) solid.begin()
     let relic: Item | null = null
     for (const item of run.items) {
       const stagger = (item.id % 9) * 0.035
@@ -500,26 +534,26 @@ export class LakeWorld {
           tmpQuat.setFromAxisAngle(AXIS_Y, swing)
           tmpQuat2.setFromAxisAngle(AXIS_X, CAMERA_PITCH)
           this.coins.place(tmpPos.set(x, lift, z), tmpQuat.multiply(tmpQuat2), tmpScale.set(r, r, r))
-          this.glows.add(x, z, 0.5, r * 4.2, '#ffb21e')
+          this.glows.add(x, z, 0.5, r * 4.2, GLOW_COIN)
           this.shadows.add(x + 3, z + 3, 0.3, r * 2.2)
           break
         }
         case 'gem':
           tmpQuat.setFromAxisAngle(AXIS_Y, now * 1.4 + item.id)
           this.gems.place(tmpPos.set(x, lift, z), tmpQuat, tmpScale.set(r * 0.85, r * 1.3, r * 0.85))
-          this.glows.add(x, z, 0.5, r * 4.4, '#5fd8ff')
+          this.glows.add(x, z, 0.5, r * 4.4, GLOW_GEM)
           this.shadows.add(x + 3, z + 3, 0.3, r * 2)
           break
         case 'amber':
           tmpQuat.setFromAxisAngle(AXIS_Y, now * 0.9 + item.id)
           this.ambers.place(tmpPos.set(x, lift, z), tmpQuat, tmpScale.set(r * 0.95, r * 0.95, r * 0.95))
-          this.glows.add(x, z, 0.5, r * 4.2, '#ff9a2e')
+          this.glows.add(x, z, 0.5, r * 4.2, GLOW_AMBER)
           this.shadows.add(x + 3, z + 3, 0.3, r * 2)
           break
         case 'orb': {
           const pulse = 1 + Math.sin(now * 4 + item.id) * 0.08
           this.orbs.place(tmpPos.set(x, lift + Math.sin(now * 1.7 + item.id) * 6, z), tmpQuat.identity(), tmpScale.set(r * pulse, r * pulse, r * pulse))
-          this.glows.add(x, z, 0.5, r * 6, '#a98cff')
+          this.glows.add(x, z, 0.5, r * 6, GLOW_ORB)
           this.shadows.add(x, z, 0.3, r * 1.8)
           break
         }
@@ -532,19 +566,19 @@ export class LakeWorld {
           const tailZ = z - Math.sin(heading) * r * 0.8
           tmpQuat2.setFromAxisAngle(AXIS_Y, -heading + Math.sin(now * 8) * 0.35)
           this.fishTails.place(tmpPos.set(tailX, 0.45, tailZ), tmpQuat2, tmpScale.set(r, 1, r))
-          this.glows.add(x, z, 0.3, r * 5.5, '#ff9c2a')
+          this.glows.add(x, z, 0.3, r * 5.5, GLOW_FISH)
           break
         }
         case 'relic':
           relic = item
           this.drawRelic(item, x, lift, z, r, now)
-          this.glows.add(x, z, 0.5, r * 6, '#ffcf6a')
+          this.glows.add(x, z, 0.5, r * 6, GLOW_RELIC)
           this.shadows.add(x + 3, z + 3, 0.3, r * 2.4)
           break
       }
     }
     if (!relic) this.relic.visible = false
-    for (const solid of [this.coins, this.gems, this.ambers, this.orbs, this.fishes, this.fishTails]) solid.end()
+    for (const solid of this.treasureSolids) solid.end()
   }
 
   private drawRelic(item: Item, x: number, lift: number, z: number, r: number, now: number): void {
@@ -569,7 +603,7 @@ export class LakeWorld {
   }
 
   private drawHazards(run: RunState): void {
-    for (const solid of [this.snowballs, this.stones, this.pucks]) solid.begin()
+    for (const solid of this.hazardSolids) solid.begin()
     for (const h of run.hazards) {
       const x = h.x - this.originX
       const z = h.y - this.originZ
@@ -596,11 +630,12 @@ export class LakeWorld {
       }
       this.shadows.add(x + 4, z + 4, 0.3, h.radius * 2.6)
     }
-    for (const solid of [this.snowballs, this.stones, this.pucks]) solid.end()
+    for (const solid of this.hazardSolids) solid.end()
   }
 
   private drawCracks(run: RunState, enclosed: ReadonlySet<number>): void {
-    const alive = new Set<number>()
+    const alive = this.aliveCracks
+    alive.clear()
     for (const crack of run.cracks) {
       alive.add(crack.id)
       let decal = this.cracks.get(crack.id)
@@ -710,7 +745,8 @@ export class LakeWorld {
   }
 
   private drawFlashes(fx: Fx): void {
-    const live = new Set<object>()
+    const live = this.liveFlashes
+    live.clear()
     for (const flash of fx.flashes) {
       live.add(flash)
       let entry = this.flashes.get(flash)
@@ -757,11 +793,12 @@ export class LakeWorld {
     const spanZ = projection.lakeHeight * 1.3
     const top = 420
     for (let i = 0; i < MAX_FLAKES; i++) {
-      const s = this.flakeSeeds.subarray(i * 4, i * 4 + 4)
-      const fall = (s[2] + now * (0.03 + s[3] * 0.04)) % 1
-      positions[i * 3] = (s[0] - 0.5) * spanX + Math.sin(now * 0.5 + s[3] * 9) * 12
+      const seeds = this.flakeSeeds
+      const k = i * 4
+      const fall = (seeds[k + 2] + now * (0.03 + seeds[k + 3] * 0.04)) % 1
+      positions[i * 3] = (seeds[k] - 0.5) * spanX + Math.sin(now * 0.5 + seeds[k + 3] * 9) * 12
       positions[i * 3 + 1] = top * (1 - fall)
-      positions[i * 3 + 2] = (s[1] - 0.5) * spanZ + projection.pose.tz
+      positions[i * 3 + 2] = (seeds[k + 1] - 0.5) * spanZ + projection.pose.tz
     }
     attr.needsUpdate = true
   }

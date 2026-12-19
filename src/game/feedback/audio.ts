@@ -246,6 +246,11 @@ export class Sound {
     this.noise(0, 1.4, 0.35, 600, 0.4)
   }
 
+  /** Coach nudge: a soft rising two-note "this way", quieter than any catch. */
+  nudge(): void {
+    ;[659.25, 987.77].forEach((f, i) => this.tone(f, i * 0.11, 0.35, 0.06, 'sine'))
+  }
+
   mission(): void {
     ;[523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => this.tone(f, i * 0.08, 0.6, 0.08, 'triangle'))
   }

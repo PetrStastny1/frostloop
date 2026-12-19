@@ -1,4 +1,5 @@
-// Store covers from the real 2.5D renderer: the skater closing a golden loop on Night Fjord ice, the logo as the only text.
+// Store covers from the real 2.5D renderer: the skater closing a golden loop on Night Fjord ice. The logo is the only
+// text (CrazyGames: no text on covers besides the title), so no multiplier popup either.
 // Opened by tools/capture/media.ts on the dev server: /tools/capture/cover.html?w=1920&h=1080
 import '../../src/styles/main.css'
 import { lakeById, outfitById, TRAILS } from '../../src/game/logic/config.ts'
@@ -79,7 +80,6 @@ run.streak = 4
 const fx = new Fx()
 fx.flash(loop, 'gold', 1)
 fx.ring({ x: cx, y: cy }, R * 1.1, R * 1.5, '#ffe08a', 1, 3)
-fx.popup({ x: cx, y: cy - 30 }, '×5', 64, '#ffc93c', 0, 2)
 const spark = Math.random
 Math.random = (() => {
   let s = 7
@@ -90,7 +90,6 @@ Math.random = spark
 fx.update(0.3)
 for (const p of fx.particles) p.life = Math.max(p.life, p.max * 0.7)
 fx.flashes[0].life = fx.flashes[0].max * 0.6
-fx.popups[0].life = fx.popups[0].max * 0.6
 
 // A closer camera than in play: the loop and the skater fill the picture under the logo.
 const camera = new Projection(

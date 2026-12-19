@@ -24,6 +24,7 @@ import {
   type UpgradeId,
 } from './config.ts'
 import { dailyReward, previousDay, twistedLake, type DailyChallenge } from './daily.ts'
+import { coached } from './coach.ts'
 import type { RunSetup, RunState } from './run.ts'
 
 /**
@@ -233,6 +234,7 @@ export function runSetupFor(progress: Progress, width: number, height: number, s
     relic: progress.runsPlayed < 2 ? null : nextRelic(progress, progress.lake),
     assist: followAssist(progress.runsPlayed),
     tutorial: progress.runsPlayed < TUTORIAL_RUNS,
+    coach: coached(progress.runsPlayed, false),
   }
 }
 

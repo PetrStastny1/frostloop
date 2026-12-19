@@ -1,6 +1,7 @@
 import { ITEM_RADIUS, TURN_RADIUS } from '../logic/config.ts'
 import type { Vec } from '../logic/geometry.ts'
 import { FOLLOW_ORBIT } from '../logic/steer.ts'
+import type { CoachTarget } from '../logic/coach.ts'
 import type { RunState } from '../logic/run.ts'
 import type { Projection } from '../view/camera.ts'
 import { easeOutBack, type Fx } from './fx.ts'
@@ -27,15 +28,27 @@ export interface OverlayOptions {
   enclosed: ReadonlySet<number>
   trail: readonly [string, string, string]
   itemScale: number
+  /** First runs: the coach's ghost path, pulsing target and (touch) ghost thumb; null when hidden. */
+  coach?: CoachView | null
+}
+
+export interface CoachView {
+  target: CoachTarget
+  /** Ghost thumb in CSS px, or null (mouse: the pulsing target is where the cursor goes). */
+  thumb: { x: number; y: number } | null
+  /** Seconds since the last nudge (large when none). */
+  nudgeAge: number
+  /** 0..1 fade in. */
+  alpha: number
 }
 
 function tracePolygon(ctx: CanvasRenderingContext2D, p: Projection, points: readonly Vec[], close: boolean, lift = 0): void {
   ctx.beginPath()
-  points.forEach((point, i) => {
-    const s = p.toScreen(point.x, point.y, lift)
+  for (let i = 0; i < points.length; i++) {
+    const s = p.at(points[i].x, points[i].y, lift)
     if (i === 0) ctx.moveTo(s.x, s.y)
     else ctx.lineTo(s.x, s.y)
-  })
+  }
   if (close) ctx.closePath()
 }
 
@@ -49,19 +62,33 @@ function traceCircle(ctx: CanvasRenderingContext2D, p: Projection, cx: number, c
     const a = (i / segments) * Math.PI * 2
     const ex = Math.cos(a) * rx
     const ey = Math.sin(a) * r
-    const s = p.toScreen(cx + ex * cos - ey * sin, cy + ex * sin + ey * cos, lift)
+    const s = p.at(cx + ex * cos - ey * sin, cy + ex * sin + ey * cos, lift)
     if (i === 0) ctx.moveTo(s.x, s.y)
     else ctx.lineTo(s.x, s.y)
   }
   ctx.closePath()
 }
 
-/** Signed angle the open trail sweeps around a point; near ±2π means the loop being drawn encloses it. */
-function sweptAngle(points: readonly Vec[], p: Vec): number {
+/** atan2 to within ~0.005 rad: the enclosure test calls it for every trail point and treasure. */
+function fastAtan2(y: number, x: number): number {
+  const ax = Math.abs(x)
+  const ay = Math.abs(y)
+  if (ax === 0 && ay === 0) return 0
+  const a = Math.min(ax, ay) / Math.max(ax, ay)
+  const s = a * a
+  let r = ((-0.0464964749 * s + 0.15931422) * s - 0.327622764) * s * a + a
+  if (ay > ax) r = Math.PI / 2 - r
+  if (x < 0) r = Math.PI - r
+  return y < 0 ? -r : r
+}
+
+/** Signed angle the open trail (and then the skater, `tail`) sweeps around a point; near ±2π means it encloses it. */
+function sweptAngle(points: readonly Vec[], tail: Vec, p: Vec): number {
   let total = 0
-  let prev = Math.atan2(points[0].y - p.y, points[0].x - p.x)
-  for (let i = 1; i < points.length; i++) {
-    const a = Math.atan2(points[i].y - p.y, points[i].x - p.x)
+  let prev = fastAtan2(points[0].y - p.y, points[0].x - p.x)
+  for (let i = 1; i <= points.length; i++) {
+    const q = i < points.length ? points[i] : tail
+    const a = fastAtan2(q.y - p.y, q.x - p.x)
     let d = a - prev
     if (d > Math.PI) d -= Math.PI * 2
     else if (d < -Math.PI) d += Math.PI * 2
@@ -73,25 +100,32 @@ function sweptAngle(points: readonly Vec[], p: Vec): number {
 
 const ENCLOSING = Math.PI * 1.55
 
-/** Items and cracks inside the loop being drawn, refreshed every few frames (both the 3D lake and the overlay use it). */
-export function enclosedBy(run: RunState): Set<number> {
-  const found = new Set<number>()
+/**
+ * Items and cracks inside the loop being drawn (both the 3D lake and the overlay use it). Written into `into`
+ * (cleared first) when given, so the per-frame caller reuses one set.
+ */
+export function enclosedBy(run: RunState, into = new Set<number>()): Set<number> {
+  const found = into
+  found.clear()
   const trail = run.trail
   if (trail.length < 24) return found
-  const points = [...trail, { x: run.skater.x, y: run.skater.y }]
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
-  for (const p of points) {
-    minX = Math.min(minX, p.x)
-    minY = Math.min(minY, p.y)
-    maxX = Math.max(maxX, p.x)
-    maxY = Math.max(maxY, p.y)
+  const tail = run.skater
+  let minX = tail.x
+  let minY = tail.y
+  let maxX = tail.x
+  let maxY = tail.y
+  for (const p of trail) {
+    if (p.x < minX) minX = p.x
+    else if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y
+    else if (p.y > maxY) maxY = p.y
   }
-  const within = (p: Vec) => p.x > minX && p.x < maxX && p.y > minY && p.y < maxY
-  for (const item of run.items) if (within(item) && Math.abs(sweptAngle(points, item)) > ENCLOSING) found.add(item.id)
-  for (const crack of run.cracks) if (within(crack) && Math.abs(sweptAngle(points, crack)) > ENCLOSING) found.add(crack.id)
+  for (const item of run.items) {
+    if (item.x > minX && item.x < maxX && item.y > minY && item.y < maxY && Math.abs(sweptAngle(trail, tail, item)) > ENCLOSING) found.add(item.id)
+  }
+  for (const crack of run.cracks) {
+    if (crack.x > minX && crack.x < maxX && crack.y > minY && crack.y < maxY && Math.abs(sweptAngle(trail, tail, crack)) > ENCLOSING) found.add(crack.id)
+  }
   return found
 }
 
@@ -111,6 +145,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, run: RunState, p: Pro
   drawTwins(ctx, p, run, now)
   if (options.guide === 'hold' && run.loops === 0) for (const centre of run.openings) drawGuide(ctx, p, centre, TURN_RADIUS + 4, now)
   if (options.guide === 'follow' && run.loops === 0) for (const centre of openingClusters(run)) drawFollowGuide(ctx, p, centre, now)
+  if (options.coach && !run.ended) drawCoach(ctx, p, run, options.coach, now)
   if (options.target && !run.ended) drawFollowTarget(ctx, p, options.target, now)
   if (options.cue && !run.ended) drawSteerCue(ctx, p, run, options.cue, now)
   drawClosingHint(ctx, p, run, now, trailColor(run.streak, options.trail))
@@ -131,7 +166,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, run: RunState, p: Pro
       const twinkle = Math.max(0, Math.sin(now * 2.2 + item.id * 1.7))
       if (twinkle > 0.9) {
         const r = ITEM_RADIUS[item.kind] * options.itemScale
-        const s = p.toScreen(item.x + r * 0.5, item.y, r * 2.2)
+        const s = p.at(item.x + r * 0.5, item.y, r * 2.2)
         sparkle(ctx, s.x, s.y, (twinkle - 0.9) * 90 * s.scale)
       }
     }
@@ -139,7 +174,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, run: RunState, p: Pro
   for (const h of run.hazards) drawHazardTrail(ctx, p, h.x, h.y, h.vx, h.vy, h.radius, h.kind === 'puck')
   drawWind(ctx, p, run, now)
   drawEffects(ctx, p, fx)
-  drawPopups(ctx, p, fx)
+  drawPopups(ctx, p, fx, dpr)
   for (const f of fx.flyers) {
     // Flyers travel in screen pixels, from where the loop closed to the coin counter.
     const { pos, scale } = fx.flyerPosition(f)
@@ -187,6 +222,122 @@ function drawFollowGuide(ctx: CanvasRenderingContext2D, p: Projection, centre: V
   ctx.restore()
 }
 
+/**
+ * Coach: a pulsing gold target round the chosen cluster, the ghost path (a dashed circle with chevrons running the
+ * way round, and a dotted lead-in from the skater to where it joins the circle), and on touch a ghost thumb showing
+ * where to hold the thumb now. No words. A nudge makes all of it bigger and brighter for a moment.
+ */
+function drawCoach(ctx: CanvasRenderingContext2D, p: Projection, run: RunState, coach: CoachView, now: number): void {
+  const { centre, radius, side } = coach.target
+  const nudge = coach.nudgeAge < 1.4 ? 1 - coach.nudgeAge / 1.4 : 0
+  ctx.save()
+  ctx.globalAlpha = coach.alpha
+  // Target: a warm glow and rings that keep growing out of the cluster.
+  const breathe = 0.5 + 0.5 * Math.sin(now * 4)
+  ctx.fillStyle = `rgba(255, 206, 84, ${0.14 + 0.1 * breathe + 0.2 * nudge})`
+  traceCircle(ctx, p, centre.x, centre.y, radius * (0.62 + 0.06 * breathe))
+  ctx.fill()
+  for (let k = 0; k < 2; k++) {
+    const u = (now * 0.9 + k * 0.5) % 1
+    ctx.globalAlpha = coach.alpha * (1 - u) * (0.9 + nudge * 0.1)
+    ctx.strokeStyle = '#ffd25a'
+    ctx.lineWidth = 3 + nudge * 2
+    traceCircle(ctx, p, centre.x, centre.y, 12 + u * (radius * 0.75 + nudge * 30))
+    ctx.stroke()
+  }
+  ctx.globalAlpha = coach.alpha
+  // Ghost path: a dashed circle whose dashes run the way round.
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'
+  ctx.lineWidth = 3 + nudge * 1.5
+  ctx.shadowColor = 'rgba(20, 60, 140, 0.55)'
+  ctx.shadowBlur = 4
+  ctx.setLineDash([10, 9])
+  ctx.lineDashOffset = -side * now * 40
+  traceCircle(ctx, p, centre.x, centre.y, radius)
+  ctx.stroke()
+  ctx.setLineDash([])
+  // Three chevrons travelling round it.
+  for (let k = 0; k < 3; k++) {
+    const a = side * now * 1.3 + (k * Math.PI * 2) / 3
+    const x = centre.x + Math.cos(a) * radius
+    const y = centre.y + Math.sin(a) * radius
+    // Way of travel: angle increasing for side 1.
+    drawChevron(ctx, p, x, y, -Math.sin(a) * side, Math.cos(a) * side, 9 + nudge * 4)
+  }
+  // Lead-in: dots from the skater to where the path meets the circle.
+  const s = run.skater
+  const d = Math.hypot(s.x - centre.x, s.y - centre.y)
+  if (d > radius + 14) {
+    const base = Math.atan2(s.y - centre.y, s.x - centre.x)
+    const spread = Math.acos(radius / d)
+    let join = { x: 0, y: 0 }
+    for (const a of [base + spread, base - spread]) {
+      const q = { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius }
+      // The tangent point where arriving from the skater carries on the right way round.
+      if ((q.x - s.x) * -Math.sin(a) * side + (q.y - s.y) * Math.cos(a) * side > 0) join = q
+    }
+    const length = Math.hypot(join.x - s.x, join.y - s.y)
+    const ux = (join.x - s.x) / length
+    const uy = (join.y - s.y) / length
+    const drift = (now * 40) % 18
+    ctx.shadowBlur = 0
+    ctx.fillStyle = '#ffffff'
+    ctx.strokeStyle = 'rgba(18, 48, 96, 0.5)'
+    ctx.lineWidth = 1.2
+    for (let t = 26 + drift; t < length; t += 18) {
+      const at = p.at(s.x + ux * t, s.y + uy * t, 1)
+      ctx.globalAlpha = coach.alpha * 0.85 * Math.min(1, (t - 26) / 14)
+      ctx.beginPath()
+      ctx.arc(at.x, at.y, Math.max(2, 3 * at.scale), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+  if (coach.thumb) drawGhostThumb(ctx, coach.thumb.x, coach.thumb.y, now, nudge, coach.alpha)
+}
+
+/** A chevron lying on the ice at (x, y), pointing along (dx, dy). */
+function drawChevron(ctx: CanvasRenderingContext2D, p: Projection, x: number, y: number, dx: number, dy: number, size: number): void {
+  const a = p.toScreen(x - dx * size - dy * size * 0.8, y - dy * size + dx * size * 0.8, 1)
+  const b = p.toScreen(x, y, 1)
+  const c = p.toScreen(x - dx * size + dy * size * 0.8, y - dy * size - dx * size * 0.8, 1)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(a.x, a.y)
+  ctx.lineTo(b.x, b.y)
+  ctx.lineTo(c.x, c.y)
+  ctx.stroke()
+}
+
+/** Ghost thumb: a pale fingertip with a press ripple, where the real thumb should rest now. */
+function drawGhostThumb(ctx: CanvasRenderingContext2D, x: number, y: number, now: number, nudge: number, alpha: number): void {
+  const r = 17 * (1 + nudge * 0.35)
+  const press = (now * 1.6) % 1
+  ctx.save()
+  ctx.globalAlpha = alpha * (1 - press) * 0.8
+  ctx.strokeStyle = '#ffffff'
+  ctx.lineWidth = 2.5
+  ctx.beginPath()
+  ctx.arc(x, y, r + press * 22, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.globalAlpha = alpha * (0.62 + nudge * 0.3)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
+  ctx.strokeStyle = 'rgba(18, 48, 96, 0.55)'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  // A fingertip seen from above: a rounded oval, a little longer than wide, with a nail.
+  ctx.ellipse(x, y + r * 0.15, r * 0.82, r, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  ctx.fillStyle = 'rgba(18, 48, 96, 0.18)'
+  ctx.beginPath()
+  ctx.ellipse(x, y - r * 0.32, r * 0.42, r * 0.36, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
+}
+
 function drawFollowTarget(ctx: CanvasRenderingContext2D, p: Projection, target: Vec, now: number): void {
   ctx.save()
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'
@@ -223,7 +374,7 @@ function drawSteerCue(ctx: CanvasRenderingContext2D, p: Projection, run: RunStat
   ctx.lineWidth = 1.2
   for (let d = CUE_START + drift; d < length - 8; d += CUE_GAP) {
     const fade = Math.min(1, (d - CUE_START) / 12) * (1 - (d / length) * 0.4)
-    const at = p.toScreen(s.x + ux * d, s.y + uy * d, 1)
+    const at = p.at(s.x + ux * d, s.y + uy * d, 1)
     ctx.globalAlpha = 0.9 * fade
     ctx.beginPath()
     ctx.arc(at.x, at.y, Math.max(2.2, 3.4 * at.scale), 0, Math.PI * 2)
@@ -475,29 +626,34 @@ function drawEffects(ctx: CanvasRenderingContext2D, p: Projection, fx: Fx): void
   }
   for (const particle of fx.particles) {
     const k = particle.life / particle.max
-    const at = p.toScreen(particle.x, particle.y, particle.kind === 'spark' ? 14 : 3)
+    const at = p.at(particle.x, particle.y, particle.kind === 'spark' ? 14 : 3)
     const size = particle.size * at.scale * 1.15
     ctx.globalAlpha = Math.min(1, k * 1.5)
     ctx.fillStyle = particle.color
     if (particle.kind === 'spark') {
-      // Four-point star glint.
+      // Four-point star glint, rotated by hand (no save/translate/rotate/restore per spark).
       const s = size * (0.6 + k)
-      ctx.save()
-      ctx.translate(at.x, at.y)
-      ctx.rotate(particle.rot)
+      const c = Math.cos(particle.rot)
+      const n = Math.sin(particle.rot)
+      const x = at.x
+      const y = at.y
+      // Long arm along (c, n) and across (-n, c), short waist 0.2 of the arm.
+      const lx = c * s * 2
+      const ly = n * s * 2
+      const wx = -n * s * 0.4
+      const wy = c * s * 0.4
       ctx.beginPath()
-      ctx.moveTo(0, -s * 2)
-      ctx.lineTo(s * 0.4, 0)
-      ctx.lineTo(0, s * 2)
-      ctx.lineTo(-s * 0.4, 0)
+      ctx.moveTo(x + wx * 5, y + wy * 5)
+      ctx.lineTo(x + lx * 0.2, y + ly * 0.2)
+      ctx.lineTo(x - wx * 5, y - wy * 5)
+      ctx.lineTo(x - lx * 0.2, y - ly * 0.2)
       ctx.closePath()
-      ctx.moveTo(-s * 2, 0)
-      ctx.lineTo(0, s * 0.4)
-      ctx.lineTo(s * 2, 0)
-      ctx.lineTo(0, -s * 0.4)
+      ctx.moveTo(x - lx, y - ly)
+      ctx.lineTo(x + wx, y + wy)
+      ctx.lineTo(x + lx, y + ly)
+      ctx.lineTo(x - wx, y - wy)
       ctx.closePath()
       ctx.fill()
-      ctx.restore()
     } else {
       ctx.beginPath()
       ctx.arc(at.x, at.y, Math.max(1, size * (particle.kind === 'bubble' ? 1 + (1 - k) : k + 0.3)), 0, Math.PI * 2)
@@ -513,25 +669,33 @@ function drawEffects(ctx: CanvasRenderingContext2D, p: Projection, fx: Fx): void
   ctx.restore()
 }
 
-function drawPopups(ctx: CanvasRenderingContext2D, p: Projection, fx: Fx): void {
+/** Popup text is laid out at this size and scaled: setting `ctx.font` per popup per frame re-parses the font. */
+const POPUP_BASE = 40
+const POPUP_FONT = `800 ${POPUP_BASE}px ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
+
+function drawPopups(ctx: CanvasRenderingContext2D, p: Projection, fx: Fx, dpr: number): void {
+  if (fx.popups.length === 0) return
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  ctx.font = POPUP_FONT
+  ctx.lineWidth = POPUP_BASE * 0.2
+  ctx.strokeStyle = 'rgba(20, 30, 80, 0.85)'
+  ctx.lineJoin = 'round'
   for (const popup of fx.popups) {
     if (popup.delay > 0) continue
     const age = 1 - popup.life / popup.max
     const pop = age < 0.25 ? easeOutBack(age / 0.25) : 1
     const fade = age > 0.7 ? 1 - (age - 0.7) / 0.3 : 1
-    const at = p.toScreen(popup.x, popup.y, 40 + age * 30)
+    const at = p.at(popup.x, popup.y, 40 + age * 30)
     const size = popup.size * pop * Math.max(0.9, Math.min(1.5, at.scale * 1.25))
+    if (size <= 0.5) continue
+    const k = (size / POPUP_BASE) * dpr
+    ctx.setTransform(k, 0, 0, k, at.x * dpr, at.y * dpr)
     ctx.globalAlpha = Math.max(0, fade)
-    ctx.font = `800 ${size}px ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`
-    ctx.lineWidth = size * 0.2
-    ctx.strokeStyle = 'rgba(20, 30, 80, 0.85)'
-    ctx.lineJoin = 'round'
-    ctx.strokeText(popup.text, at.x, at.y)
+    ctx.strokeText(popup.text, 0, 0)
     ctx.fillStyle = popup.color
-    ctx.fillText(popup.text, at.x, at.y)
+    ctx.fillText(popup.text, 0, 0)
   }
   ctx.restore()
 }

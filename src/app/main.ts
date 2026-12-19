@@ -20,9 +20,10 @@ import {
   type Settings,
 } from '../game/logic/progress.ts'
 import type { Vec } from '../game/logic/geometry.ts'
+import { coached, createCoach, ghostHeading, updateCoach, type Coach } from '../game/logic/coach.ts'
 import { advance, createRun, rotateWorld, type RunEvent, type RunState, type SteerInput } from '../game/logic/run.ts'
 import { Fx } from '../game/render/fx.ts'
-import { drawOverlay, enclosedBy, trailColor } from '../game/render/overlay.ts'
+import { drawOverlay, enclosedBy, trailColor, type CoachView as OverlayCoach } from '../game/render/overlay.ts'
 import type { LakeWorld } from '../game/render3d/world.ts'
 import { fitCamera, followTarget, type CameraFit, type Projection } from '../game/view/camera.ts'
 import { loadProgress, saveProgress } from '../game/storage/save.ts'
@@ -64,6 +65,9 @@ const stickKnob = stick.querySelector<HTMLElement>('span')!
 const capture = import.meta.env.DEV ? new URLSearchParams(location.search) : null
 const autoplay = capture?.has('autoplay') ?? false
 const manualClock = capture?.has('manual') ?? false
+/** Dev server only: `?zoom=1.7&near=0.9` frames the store video on a phone the way a phone frames the game, closer. */
+const captureZoom = Number(capture?.get('zoom')) || undefined
+const captureNear = Number(capture?.get('near')) || undefined
 
 const platform = createPlatform()
 const sound = new Sound()
@@ -124,6 +128,11 @@ interface SteerPointer {
 }
 
 let input: SteerInput = { left: false, right: false }
+/** First runs: the wordless coach (ghost path, pulsing target, ghost thumb, nudges). */
+let coach: Coach = createCoach()
+let coachOn = false
+let coachAlpha = 0
+let ghostThumb: { x: number; y: number } | null = null
 /** Hold-to-steer: the point on the ice the skater is heading for, shown as a dotted cue while touching. */
 let cue: Vec | null = null
 const pointers = new Map<number, SteerPointer>()
@@ -193,6 +202,8 @@ function fitView(state: RunState): View {
     fov: CAMERA_FOV,
     whole: title || !touch,
     align: title ? 'centre' : 'bottom',
+    zoom: captureZoom,
+    nearEdge: captureNear,
   })
   canvas.width = Math.round(innerWidth * dpr)
   canvas.height = Math.round(innerHeight * dpr)
@@ -367,6 +378,10 @@ function startRun(challenge: DailyChallenge | null): void {
   fx.particles = []
   runLoopSeen = false
   wasStarted = false
+  coach = createCoach()
+  coachOn = coached(progress.runsPlayed, challenge !== null)
+  coachAlpha = 0
+  ghostThumb = null
   // The first runs keep the hint until a loop closes, also while the orbit help fades out.
   keepHintUntilLoop = progress.runsPlayed < FADE_HINT_RUNS
   show(null)
@@ -546,6 +561,42 @@ function hudCoinScreenPos(): { x: number; y: number } {
 
 function vibrate(pattern: number | number[]): void {
   if (navigator.vibrate) navigator.vibrate(pattern)
+}
+
+// ---------- Coach ----------
+
+/** Ghost thumb distance from the skater on screen, CSS px: about where a thumb steering him would rest. */
+const GHOST_THUMB_REACH = 112
+
+/** Nudge after a while without a loop: a soft chime, a short buzz, a ring out of the target. */
+function nudge(): void {
+  sound.nudge()
+  vibrate([16, 50, 16])
+  if (coach.target) fx.ring(coach.target.centre, 14, coach.target.radius + 40, '#ffd25a', 0.9, 3, true)
+}
+
+/** What the overlay draws for the coach this frame; the ghost thumb glides rather than jumps. */
+function coachView(realDt: number): OverlayCoach | null {
+  const visible = mode === 'run' && coachOn && coach.show && coach.target !== null
+  coachAlpha = Math.max(0, Math.min(1, coachAlpha + (visible ? realDt * 3 : -realDt * 4)))
+  if (coachAlpha <= 0 || !coach.target) {
+    ghostThumb = null
+    return null
+  }
+  let thumb: { x: number; y: number } | null = null
+  if (view.follows) {
+    const s = run.skater
+    const at = view.camera.toScreen(s.x, s.y)
+    const heading = ghostHeading(run, coach.target)
+    const reach = GHOST_THUMB_REACH / Math.max(0.1, at.scale)
+    const aim = view.camera.toScreen(s.x + Math.cos(heading) * reach, s.y + Math.sin(heading) * reach)
+    const k = ghostThumb ? 1 - Math.exp(-realDt * 9) : 1
+    ghostThumb = ghostThumb ?? { x: aim.x, y: aim.y }
+    ghostThumb.x += (aim.x - ghostThumb.x) * k
+    ghostThumb.y += (aim.y - ghostThumb.y) * k
+    thumb = ghostThumb
+  }
+  return { target: coach.target, thumb, nudgeAge: run.time - coach.nudgedAt, alpha: coachAlpha }
 }
 
 // ---------- Events -> juice ----------
@@ -852,7 +903,7 @@ let enclosed = new Set<number>()
 let drawnFrames = 0
 
 /** Dev server only: main-thread milliseconds this game spends per frame (logic, lake and overlay), for tools/capture/perf.ts. */
-const frameCost = { ms: 0, frames: 0 }
+const frameCost = { ms: 0, world: 0, overlay: 0, frames: 0 }
 
 function frame(now: number): void {
   const began = performance.now()
@@ -865,7 +916,9 @@ function frame(now: number): void {
     if (mode === 'run' && (pointers.size > 0 || mouseSteers)) setSteer()
     if (fx.hitStop <= 0) {
       const steer = mode === 'title' ? () => botInput(run, botMemory, 'two-halves') : autoplay ? () => botTraceInput(run, botMemory) : () => input
-      react(advance(run, realDt, steer))
+      const events = advance(run, realDt, steer)
+      react(events)
+      if (mode === 'run' && coachOn && updateCoach(coach, run, events)) nudge()
     }
     if (mode === 'run' && run.started && !wasStarted) {
       wasStarted = true
@@ -888,7 +941,7 @@ function frame(now: number): void {
   sound.skate(mode === 'run', Math.abs(s.turning) > 0.2)
 
   fx.update(realDt)
-  const arrivals = fx.collectArrivals().length
+  const arrivals = fx.collectArrivals()
   if (arrivals > 0) {
     // Each arriving treasure moves the counter an equal share of what is still owed.
     const owed = run.coins - shownCoins
@@ -909,9 +962,11 @@ function frame(now: number): void {
   view.tx += (follow.tx - view.tx) * ease
   view.tz += (follow.tz - view.tz) * ease
   view.camera = view.fit.base.withTarget(view.tz, view.tx)
-  if (drawnFrames++ % 3 === 0) enclosed = enclosedBy(run)
+  if (drawnFrames++ % 3 === 0) enclosed = enclosedBy(run, enclosed)
   const trail = mode === 'title' ? TRAILS[0].colors : trailById(progress.trail).colors
+  const beforeWorld = import.meta.env.DEV ? performance.now() : 0
   world?.render(run, view.camera, fx, now / 1000, { outfit: outfitById(progress.outfit), trail, enclosed, reduceMotion: reducedMotion.matches, itemScale: view.itemScale })
+  const beforeOverlay = import.meta.env.DEV ? performance.now() : 0
   drawOverlay(ctx, run, view.camera, fx, now / 1000, view.dpr, {
     guide: mode === 'title' || progress.runsPlayed > 0 || daily ? 'none' : progress.settings.control === 'follow' || progress.settings.control === 'drag' ? 'follow' : 'hold',
     target: mode === 'run' && input.target && !cue ? input.target : null,
@@ -919,9 +974,13 @@ function frame(now: number): void {
     enclosed,
     trail,
     itemScale: view.itemScale,
+    coach: coachView(realDt),
   })
   if (import.meta.env.DEV) {
-    frameCost.ms += performance.now() - began
+    const done = performance.now()
+    frameCost.ms += done - began
+    frameCost.world += beforeOverlay - beforeWorld
+    frameCost.overlay += done - beforeOverlay
     frameCost.frames++
   }
   if (!manualClock) requestAnimationFrame(frame)
@@ -943,7 +1002,7 @@ async function boot(): Promise<void> {
   platform.onForcedMuteChange((muted) => sound.silence('portal', muted))
   goTitle()
   platform.loadingStop()
-  if (import.meta.env.DEV) Object.assign(window, { frostloop: { world, run: () => run, view: () => view, frameCost } })
+  if (import.meta.env.DEV) Object.assign(window, { frostloop: { world, run: () => run, view: () => view, frameCost, coach: () => ({ on: coachOn, show: coach.show, target: coach.target, nudges: coach.nudges, thumb: ghostThumb }) } })
   if (manualClock) Object.assign(window, { captureFrame: frame })
   else requestAnimationFrame(frame)
 }

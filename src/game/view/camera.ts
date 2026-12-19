@@ -43,6 +43,7 @@ export class Projection {
   private readonly tanH: number
   private readonly fwd: readonly [number, number, number]
   private readonly up: readonly [number, number, number]
+  private readonly scratch: ScreenPoint = { x: 0, y: 0, scale: 1, depth: 1 }
 
   constructor(pose: CameraPose, screen: { width: number; height: number }, lake: { width: number; height: number }) {
     this.pose = pose
@@ -61,6 +62,18 @@ export class Projection {
 
   /** World point (game units) at `lift` units above the ice to CSS px. */
   toScreen(x: number, y: number, lift = 0): ScreenPoint {
+    return this.project({ x: 0, y: 0, scale: 1, depth: 1 }, x, y, lift)
+  }
+
+  /**
+   * As `toScreen`, written into one object the projection keeps and returns each time: for per-frame drawing loops
+   * that read the point before projecting the next one, so they make no garbage.
+   */
+  at(x: number, y: number, lift = 0): ScreenPoint {
+    return this.project(this.scratch, x, y, lift)
+  }
+
+  private project(out: ScreenPoint, x: number, y: number, lift: number): ScreenPoint {
     const vx = x - this.lakeWidth / 2 - this.eye[0]
     const vy = lift - this.eye[1]
     const vz = y - this.lakeHeight / 2 - this.eye[2]
@@ -68,7 +81,11 @@ export class Projection {
     const cy = vy * this.up[1] + vz * this.up[2]
     const ndcX = vx / (depth * this.tanH)
     const ndcY = cy / (depth * this.tanV)
-    return { x: ((ndcX + 1) / 2) * this.width, y: ((1 - ndcY) / 2) * this.height, scale: this.height / (2 * this.tanV * depth), depth }
+    out.x = ((ndcX + 1) / 2) * this.width
+    out.y = ((1 - ndcY) / 2) * this.height
+    out.scale = this.height / (2 * this.tanV * depth)
+    out.depth = depth
+    return out
   }
 
   /** CSS px to the point on the ice under it (game units); null above the horizon. */
@@ -133,8 +150,8 @@ export interface FitOptions {
 
 /** Touch: the skater is held at this screen height (fraction), a little above the middle. */
 export const ANCHOR = 0.44
-/** Touch: camera this much closer than the full-width fit, so it can follow sideways as well. */
-export const TOUCH_ZOOM = 1.3
+/** Touch: camera this much closer than the full-width fit, so it can follow sideways as well (1.3 until LOG 74). */
+export const TOUCH_ZOOM = 1.2
 /** At the near end of the lake the camera stops with the near edge this high, the thumb zone below it. */
 export const NEAR_EDGE = 0.62
 /** At the far end the camera stops with the far shore this low, so he is not driven up under a finger there either. */

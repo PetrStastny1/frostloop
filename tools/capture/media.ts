@@ -28,7 +28,7 @@ for (const [name, w, h] of (process.env.SKIP_COVERS ? [] : [
   await page.close()
 }
 
-async function record(page: Page, frames: string, seconds: number): Promise<void> {
+async function record(page: Page, frames: string, seconds: number, query = ''): Promise<void> {
   rmSync(frames, { recursive: true, force: true })
   mkdirSync(frames, { recursive: true })
   await page.addInitScript((save) => localStorage.setItem('smycka.progress.v1', save), seededProgress(process.env.LAKE ?? 'fjord', { upgrades: { blade: 5, speed: 3, stamina: 8 } }))
@@ -36,7 +36,7 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
     if (m.type() === 'error') console.log('console:', m.text())
   })
   page.on('pageerror', (e) => console.log('pageerror:', e.message))
-  await page.goto(`${base}/?autoplay&manual`)
+  await page.goto(`${base}/?autoplay&manual${query}`)
   await page.waitForFunction(() => 'captureFrame' in window)
   const t0 = await page.evaluate(() => performance.now())
   const step = (t: number) => page.evaluate((now) => (window as unknown as { captureFrame: (n: number) => void }).captureFrame(now), t)
@@ -50,14 +50,16 @@ async function record(page: Page, frames: string, seconds: number): Promise<void
 }
 
 // Landscape shows the desktop (mouse) steering hint, portrait the phone (finger) one. Landscape is recorded on a
-// small 800 × 450 window at 2.4× so the HUD, treasures and skater fill more of the 1920 × 1080 frame.
+// small 800 × 450 window at 2.4× so the HUD, treasures and skater fill more of the 1920 × 1080 frame. Portrait is a
+// phone-sized 432 × 648 window at 2.5× with the touch camera following the skater, a little closer than in play
+// (`zoom`, `near`), so on a phone the video reads like the game does (critic m2).
 for (const [name, viewport, dpr, cover, touch] of [
   ['frostloop-landscape-1920x1080', { width: 800, height: 450 }, 2.4, `${covers}/cover-1920x1080.png`, false],
-  ['frostloop-portrait-1080x1620', { width: 720, height: 1080 }, 1.5, `${covers}/frame-1080x1620.png`, true],
+  ['frostloop-portrait-1080x1620', { width: 432, height: 648 }, 2.5, `${covers}/frame-1080x1620.png`, true],
 ] as const) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: dpr, hasTouch: touch, isMobile: touch })
   const frames = `/tmp/frostloop-frames-${name}`
-  await record(page, frames, 15.5)
+  await record(page, frames, 15.5, touch ? '&zoom=1.45&near=0.8' : '')
   await page.close()
   const w = viewport.width * dpr
   const h = viewport.height * dpr
