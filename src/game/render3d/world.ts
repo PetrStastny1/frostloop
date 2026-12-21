@@ -498,7 +498,7 @@ export class LakeWorld {
       if (layer.tint !== 'fixed' && layer.colour !== colour) {
         layer.colour = colour
         if (layer.tint === 'glow') layer.material.color.set(colour)
-        else layer.material.color.set(colour).lerp(STRIPE_INK, 0.5)
+        else layer.material.color.set(colour).lerp(STRIPE_INK, 0.64)
       }
       layer.ribbon.update(run.trail, run.skater, this.originX, this.originZ, trailFade)
     }

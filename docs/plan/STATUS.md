@@ -1,5 +1,9 @@
 # Stav – Frostloop v1
 
+## Kontrola před odesláním (21. 12. 2026, větev `fix/qa-gate` z `release/v1`)
+- Verdikt ODESLAT do Basic Launch (~70 %), bez blokeru kromě „odeslat jen `release/v1`“. Drobnosti opraveny (LOG 76), CG buildy znovu sestavené. Kontroly: lint, typecheck, 108 unit, build, 22/22 e2e.
+- Čeká na Petra: iPhone (plynulost, zvuk, prst na bruslaři, výřez na šířku), nejslabší notebook/Android, QA nástroj v Developer Portalu, souhlas s merge a odesláním.
+
 ## Opravy po finální kritice (větev `fix/final-critic` z `release/v1` c7a5700, pushnuto, nemergováno)
 - Hotovo: Major 1 koučink prvních tří jízd beze slov (pulzující cíl, duchová cesta, duchový palec, postrčení po 8 s) a dokreslení napůl nakreslené smyčky (LOG 69–71). Major 2 výkon: p95 při 4× zpomalení 6,8–10 ms (telefon) a 6,5–8,2 ms (desktop) proti 9,8–12,7 / 9,8–10,4 ms na `release/v1`, alokace ~110 → ~63 kB na snímek (LOG 72). Obálky bez „×5“, STORE.md s ovládáním „drž kdekoli“, video na výšku v okně telefonu (LOG 73). Telefon: kamera 1,2× místo 1,3×, vidět 98–99 % šířky jezera (LOG 74).
 - Kontroly: lint, typecheck, 108 unit, build, 22 e2e (E2E_PORT 45717) zelené; dist/ a oba CrazyGames buildy přestavěné. Simulace `docs/game/SIM.txt` (koučink, kariéra). Prohlížeč `tools/capture/coach.ts`, výkon `tools/capture/frametime.ts`.

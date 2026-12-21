@@ -489,7 +489,7 @@ input:focus-visible {
   background-clip: text;
   color: transparent;
   /* An ink-blue edge keeps the white and gold letters readable over the bright snow and sky. */
-  filter: drop-shadow(0 3px 0 #1d3f8a) drop-shadow(0 8px 24px rgba(20, 40, 120, 0.4));
+  filter: drop-shadow(0 3px 0 #1d3f8a) drop-shadow(0 0 2px #1d3f8a) drop-shadow(0 8px 24px rgba(20, 40, 120, 0.55));
   animation: logo-in 700ms var(--spring) both;
 }
 
@@ -510,6 +510,8 @@ input:focus-visible {
 .logo p {
   margin: 12px 0 0;
   color: var(--ink);
+  /* A soft ink halo keeps the tagline readable where the bright ice sits behind it (phone on its side). */
+  text-shadow: 0 1px 2px rgba(12, 22, 60, 0.75), 0 0 12px rgba(12, 22, 60, 0.55);
   font-weight: 600;
   font-size: 17px;
   letter-spacing: 0.02em;
@@ -1487,4 +1489,13 @@ input[type='range'] {
 .title-screen .progress-line,
 .title-screen .note {
   text-shadow: 0 1px 3px rgba(2, 10, 22, 0.85), 0 0 12px rgba(2, 10, 22, 0.6);
+}
+
+/* On the light 2.5D ice a halo is not enough: the tagline sits on a small ink pill (QA gate 2026-12-21). */
+.title-screen .logo p {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: rgba(12, 28, 64, 0.62);
+  color: #fff;
 }

@@ -254,7 +254,7 @@ const adHooks: AdHooks = {
 function show(node: HTMLElement | null): void {
   screen.replaceChildren(...(node ? [node] : []))
   const focusable = node?.querySelector<HTMLElement>('[data-testid="play"]') ?? node?.querySelector<HTMLElement>('[data-testid="again"]') ?? node?.querySelector<HTMLElement>('button')
-  if (node && focusable && document.activeElement !== focusable && !('ontouchstart' in window)) focusable.focus({ preventScroll: true })
+  if (node && focusable && document.activeElement !== focusable && !touchLayout()) focusable.focus({ preventScroll: true })
 }
 
 function goTitle(): void {
@@ -624,7 +624,6 @@ function react(events: RunEvent[]): void {
         sound.collect(e.items.length, e.multiplier)
         if (playing) {
           vibrate(big ? [18, 30, 24] : 12)
-          if (e.multiplier >= 5) platform.happytime()
           if (!runLoopSeen) {
             runLoopSeen = true
             hint.replaceChildren()
@@ -843,7 +842,8 @@ addEventListener('wheel', (e) => insidePanel(e) || e.preventDefault(), { passive
 
 const STEER_KEYS = new Set(['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'Enter'])
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape' || e.code === 'KeyP') {
+  // Escape belongs to the browser's fullscreen (CrazyGames quality guidelines): it pauses only outside fullscreen.
+  if (e.code === 'KeyP' || (e.code === 'Escape' && !document.fullscreenElement)) {
     if (mode === 'run') pause()
     return
   }
